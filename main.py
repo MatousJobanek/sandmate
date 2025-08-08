@@ -1,5 +1,6 @@
 import getpass
 import os
+import time
 from dotenv import load_dotenv
 from langchain.chat_models import init_chat_model
 
@@ -36,7 +37,7 @@ def run_chatbot():
 
     while True:
         try:
-            user_input = input("You: ").strip()
+            user_input = input("\n> ").strip()
 
             # for exit commands
             if user_input.lower() in ["quit", "exit", "bye"]:
@@ -68,6 +69,16 @@ def run_chatbot():
             print("Please try again.")
 
 
+def generate_response_with_retry(message, max_retries=3):
+    for attempt in range(max_retries):
+        try: 
+            response = model.invoke(message)
+            return response.content
+        except Exception as e:
+            if attempt == max_retries - 1:
+                return f"❌ Sorry, I'm having trouble connecting. Error: {str(e)}"
+            print(f"Error while connecting to the model, retrying... ({attempt + 1}/{max_retries})")
+            time.sleep(2)
 
 if __name__ == "__main__":
     run_chatbot()
