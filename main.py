@@ -83,7 +83,7 @@ app.add_middleware(
 )
 
 
-@app.websocket("/ws/chat", response_model=ChatResponse)
+@app.websocket("/ws/chat")
 async def chat_with_model(websocket: WebSocket):
     await websocket.accept()
     try:
