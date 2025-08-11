@@ -1,14 +1,31 @@
-import React, { useState, useRef, useEffect } from 'react';
+import React, { useState, useRef, useEffect, useCallback } from 'react';
+import { flushSync } from 'react-dom';
 import './App.css';
 
 const API_BASE_URL = '/api';
+const WS_URL = 'ws://localhost:8000/ws/chat'; // Change to wss:// for HTTPS
+
+const MessageTypes = {
+    CHAT: 'chat',
+    NEW_SESSION: 'new_session',
+    CLEAR_SESSION: 'clear_session',
+    ERROR: 'error',
+    CHUNK: 'chunk',
+    START: 'start',
+    END: 'end',
+    SESSION_INFO: 'session_info'
+};
 
 function App() {
     const [messages, setMessages] = useState([]);
     const [inputValue, setInputValue] = useState('');
     const [isLoading, setIsLoading] = useState(false);
     const [sessionId, setSessionId] = useState(null);
+    const [isConnected, setIsConnected] = useState(false);
+    const [currentResponse, setCurrentResponse] = useState('');
+    const currentResponseRef = useRef('');
     const messagesEndRef = useRef(null);
+    const wsRef = useRef(null);
 
     const scrollToBottom = () => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -16,33 +33,135 @@ function App() {
 
     useEffect(() => {
         scrollToBottom();
-    }, [messages]);
+    }, [messages, currentResponse]);
 
-    useEffect(() => {
-        // Create a new session when the component mounts
-        createNewSession();
+    // WebSocket connection management
+    const connectWebSocket = useCallback(() => {
+        try {
+            wsRef.current = new WebSocket(WS_URL);
+
+            wsRef.current.onopen = () => {
+                console.log('WebSocket connected');
+                setIsConnected(true);
+                createNewSession();
+            };
+
+            wsRef.current.onmessage = (event) => {
+                try {
+                    const data = JSON.parse(event.data);
+
+                    switch (data.type) {
+                        case MessageTypes.SESSION_INFO:
+                            setSessionId(data.session_id);
+                            setMessages([{
+                                type: 'assistant',
+                                content: data.message,
+                                timestamp: new Date().toLocaleTimeString()
+                            }]);
+                            break;
+
+                        case MessageTypes.START:
+                            setSessionId(data.session_id);
+                            currentResponseRef.current = '';
+                            setCurrentResponse('');
+                            setMessages(prev => [...prev, {
+                                type: 'assistant',
+                                content: '',
+                                timestamp: new Date().toLocaleTimeString(),
+                                isStreaming: true
+                            }]);
+                            break;
+
+                        case MessageTypes.CHUNK:
+                            // Debug logging
+                            console.log('Received chunk:', data.content, 'Length:', data.content.length);
+
+                            // Use ref to avoid stale closure issues
+                            currentResponseRef.current += data.content;
+
+                            // Force synchronous update to ensure streaming effect is visible
+                            flushSync(() => {
+                                setCurrentResponse(currentResponseRef.current);
+                                setMessages(prev => {
+                                    const newMessages = [...prev];
+                                    const lastIndex = newMessages.length - 1;
+                                    if (lastIndex >= 0 && newMessages[lastIndex].isStreaming) {
+                                        newMessages[lastIndex] = {
+                                            ...newMessages[lastIndex],
+                                            content: currentResponseRef.current
+                                        };
+                                    }
+                                    return newMessages;
+                                });
+                            });
+                            break;
+
+                        case MessageTypes.END:
+                            setIsLoading(false);
+                            currentResponseRef.current = '';
+                            setCurrentResponse('');
+                            setMessages(prev => {
+                                const newMessages = [...prev];
+                                const lastIndex = newMessages.length - 1;
+                                if (lastIndex >= 0 && newMessages[lastIndex].isStreaming) {
+                                    newMessages[lastIndex] = {
+                                        ...newMessages[lastIndex],
+                                        isStreaming: false
+                                    };
+                                }
+                                return newMessages;
+                            });
+                            break;
+
+                        case MessageTypes.ERROR:
+                            setIsLoading(false);
+                            currentResponseRef.current = '';
+                            setCurrentResponse('');
+                            setMessages(prev => [...prev, {
+                                type: 'system',
+                                content: `Error: ${data.error}`,
+                                timestamp: new Date().toLocaleTimeString()
+                            }]);
+                            break;
+                    }
+                } catch (error) {
+                    console.error('Error parsing WebSocket message:', error);
+                }
+            };
+
+            wsRef.current.onclose = () => {
+                console.log('WebSocket disconnected');
+                setIsConnected(false);
+                setIsLoading(false);
+                setTimeout(connectWebSocket, 3000);
+            };
+
+            wsRef.current.onerror = (error) => {
+                console.error('WebSocket error:', error);
+                setIsConnected(false);
+                setIsLoading(false);
+            };
+
+        } catch (error) {
+            console.error('Error creating WebSocket connection:', error);
+            setIsConnected(false);
+        }
     }, []);
 
-    const createNewSession = async () => {
-        try {
-            const response = await fetch(`${API_BASE_URL}/session/new`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-            });
+    const sendWebSocketMessage = (messageData) => {
+        if (wsRef.current && wsRef.current.readyState === WebSocket.OPEN) {
+            wsRef.current.send(JSON.stringify(messageData));
+            return true;
+        }
+        return false;
+    };
 
-            if (response.ok) {
-                const data = await response.json();
-                setSessionId(data.session_id);
-                setMessages([{
-                    type: 'assistant',
-                    content: data.message,
-                    timestamp: new Date().toLocaleTimeString()
-                }]);
-            }
-        } catch (error) {
-            console.error('Error creating new session:', error);
+    const createNewSession = () => {
+        const success = sendWebSocketMessage({
+            type: MessageTypes.NEW_SESSION
+        });
+
+        if (!success) {
             setMessages([{
                 type: 'system',
                 content: 'Failed to connect to the assistant. Please try again.',
@@ -51,8 +170,8 @@ function App() {
         }
     };
 
-    const sendMessage = async () => {
-        if (!inputValue.trim() || isLoading) return;
+    const sendMessage = () => {
+        if (!inputValue.trim() || isLoading || !isConnected) return;
 
         const userMessage = {
             type: 'user',
@@ -62,69 +181,47 @@ function App() {
 
         setMessages(prev => [...prev, userMessage]);
         setIsLoading(true);
-        setInputValue('');
 
-        try {
-            const response = await fetch(`${API_BASE_URL}/chat`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                },
-                body: JSON.stringify({
-                    message: inputValue,
-                    session_id: sessionId
-                }),
-            });
+        const success = sendWebSocketMessage({
+            type: MessageTypes.CHAT,
+            message: inputValue,
+            session_id: sessionId
+        });
 
-            if (response.ok) {
-                const data = await response.json();
-                const assistantMessage = {
-                    type: 'assistant',
-                    content: data.message,
-                    timestamp: new Date().toLocaleTimeString()
-                };
-                setMessages(prev => [...prev, assistantMessage]);
-
-                // Update session ID if it changed
-                if (data.session_id !== sessionId) {
-                    setSessionId(data.session_id);
-                }
-            } else {
-                throw new Error(`HTTP error! status: ${response.status}`);
-            }
-        } catch (error) {
-            console.error('Error sending message:', error);
-            const errorMessage = {
-                type: 'system',
-                content: 'Failed to send message. Please try again.',
-                timestamp: new Date().toLocaleTimeString()
-            };
-            setMessages(prev => [...prev, errorMessage]);
-        } finally {
+        if (!success) {
             setIsLoading(false);
+            setMessages(prev => [...prev, {
+                type: 'system',
+                content: 'Failed to send message. Please check your connection.',
+                timestamp: new Date().toLocaleTimeString()
+            }]);
+        }
+
+        setInputValue('');
+    };
+
+    const clearSession = () => {
+        if (!sessionId || !isConnected) return;
+
+        const success = sendWebSocketMessage({
+            type: MessageTypes.CLEAR_SESSION,
+            session_id: sessionId
+        });
+
+        if (!success) {
+            console.error('Failed to clear session');
         }
     };
 
-    const clearSession = async () => {
-        if (!sessionId) return;
+    useEffect(() => {
+        connectWebSocket();
 
-        try {
-            const response = await fetch(`${API_BASE_URL}/session/${sessionId}`, {
-                method: 'DELETE',
-            });
-
-            if (response.ok) {
-                const data = await response.json();
-                setMessages([{
-                    type: 'system',
-                    content: data.message,
-                    timestamp: new Date().toLocaleTimeString()
-                }]);
+        return () => {
+            if (wsRef.current) {
+                wsRef.current.close();
             }
-        } catch (error) {
-            console.error('Error clearing session:', error);
-        }
-    };
+        };
+    }, [connectWebSocket]);
 
     const handleKeyPress = (e) => {
         if (e.key === 'Enter' && !e.shiftKey) {
@@ -138,10 +235,21 @@ function App() {
             <header className="app-header">
                 <h1>🤖 Developer Sandbox Assistant</h1>
                 <div className="header-actions">
-                    <button onClick={clearSession} className="btn btn-secondary">
+                    <div className={`connection-status ${isConnected ? 'connected' : 'disconnected'}`}>
+                        {isConnected ? '🟢 Connected' : '🔴 Disconnected'}
+                    </div>
+                    <button
+                        onClick={clearSession}
+                        className="btn btn-secondary"
+                        disabled={!isConnected || !sessionId}
+                    >
                         Clear History
                     </button>
-                    <button onClick={createNewSession} className="btn btn-secondary">
+                    <button
+                        onClick={createNewSession}
+                        className="btn btn-secondary"
+                        disabled={!isConnected}
+                    >
                         New Session
                     </button>
                 </div>
@@ -152,12 +260,17 @@ function App() {
                     {messages.map((message, index) => (
                         <div key={index} className={`message ${message.type}`}>
                             <div className="message-content">
-                                <div className="message-text">{message.content}</div>
+                                <div className="message-text">
+                                    {message.content}
+                                    {message.isStreaming && (
+                                        <span className="streaming-cursor">▊</span>
+                                    )}
+                                </div>
                                 <div className="message-time">{message.timestamp}</div>
                             </div>
                         </div>
                     ))}
-                    {isLoading && (
+                    {isLoading && messages.length > 0 && !messages[messages.length - 1]?.isStreaming && (
                         <div className="message assistant">
                             <div className="message-content">
                                 <div className="message-text">
@@ -178,13 +291,13 @@ function App() {
                         value={inputValue}
                         onChange={(e) => setInputValue(e.target.value)}
                         onKeyPress={handleKeyPress}
-                        placeholder="Type your message here... (Press Enter to send)"
-                        disabled={isLoading}
+                        placeholder={isConnected ? "Type your message here... (Press Enter to send)" : "Connecting..."}
+                        disabled={isLoading || !isConnected}
                         rows="3"
                     />
                     <button
                         onClick={sendMessage}
-                        disabled={isLoading || !inputValue.trim()}
+                        disabled={isLoading || !inputValue.trim() || !isConnected}
                         className="btn btn-primary"
                     >
                         {isLoading ? 'Sending...' : 'Send'}

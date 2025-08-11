@@ -23,6 +23,26 @@
 .header-actions {
     display: flex;
     gap: 0.5rem;
+    align-items: center;
+}
+
+.connection-status {
+    font-size: 0.8em;
+    padding: 4px 8px;
+    border-radius: 4px;
+    font-weight: bold;
+}
+
+.connection-status.connected {
+    background-color: rgba(76, 175, 80, 0.2);
+    color: #4CAF50;
+    border: 1px solid rgba(76, 175, 80, 0.3);
+}
+
+.connection-status.disconnected {
+    background-color: rgba(244, 67, 54, 0.2);
+    color: #F44336;
+    border: 1px solid rgba(244, 67, 54, 0.3);
 }
 
 .chat-container {
@@ -91,6 +111,26 @@
     line-height: 1.4;
     word-wrap: break-word;
     white-space: pre-wrap;
+    position: relative;
+}
+
+.streaming-cursor {
+    animation: blink 1s infinite;
+    color: #667eea;
+    font-weight: bold;
+}
+
+@keyframes blink {
+
+    0%,
+    50% {
+        opacity: 1;
+    }
+
+    51%,
+    100% {
+        opacity: 0;
+    }
 }
 
 .message-time {
