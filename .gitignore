@@ -35,3 +35,25 @@ docs/_build/
 
 # Additional Python packaging
 .eggs/
+
+# Node.js and frontend
+frontend/node_modules/
+frontend/dist/
+frontend/.vite/
+frontend/build/
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+
+# Frontend environment files
+frontend/.env
+frontend/.env.*
+
+# Frontend IDE files
+frontend/.vscode/
+frontend/.idea/
+
+# OS generated files
+Thumbs.db
