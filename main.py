@@ -84,11 +84,11 @@ app.add_middleware(
 
 
 @app.websocket("/ws/chat")
-async def chat_with_model(websocket: WebSocket):
+async def websocket_chat(websocket: WebSocket):
     await websocket.accept()
     try:
         while True:
-            data = websocket.receive_text()
+            data = await websocket.receive_text()
 
             try:
                 message_data = json.loads(data)
@@ -107,12 +107,12 @@ async def chat_with_model(websocket: WebSocket):
                         }))
 
                     case WSMessageType.CLEAR_SESSION:
-                        session_id = message_data.get("sessiond_id")
+                        session_id = message_data.get("session_id")
                         if session_id and session_id in conversation_sessions:
                             conversation_sessions[session_id].clear_history()
                             await websocket.send_text(json.dumps({
                                 "type": WSMessageType.SESSION_INFO,
-                                "session_id": conversation.session_id,
+                                "session_id": session_id,
                                 "message": "Session history cleared"
                             }))
 
@@ -124,7 +124,14 @@ async def chat_with_model(websocket: WebSocket):
 
                     case WSMessageType.CHAT:
                         message = message_data.get("message", "")
-                        session_id = message_data.get("sessiond_id")
+                        session_id = message_data.get("session_id")
+
+                        if not message.strip():
+                            await websocket.send_text(json.dumps({
+                                "type": WSMessageType.ERROR,
+                                "error": "Empty message"
+                            }))
+                            continue
 
                         if session_id and session_id in conversation_sessions:
                             conversation = conversation_sessions[session_id]
