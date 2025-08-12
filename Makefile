@@ -9,20 +9,6 @@ IMAGE_TAG = latest
 REGISTRY = your-registry
 FULL_IMAGE = $(REGISTRY)/$(IMAGE_NAME):$(IMAGE_TAG)
 
-# Default target
-.PHONY: help
-help:
-	@echo "Available targets:"
-	@echo "  build-backend    - Build backend dependencies"
-	@echo "  build-frontend   - Build frontend for production"
-	@echo "  build-podman     - Build podman image"
-	@echo "  build-all        - Build everything"
-	@echo "  test-backend     - Test backend locally"
-	@echo "  test-frontend    - Test frontend locally (dev server)"
-	@echo "  test-all         - Run all local tests"
-	@echo "  deploy-openshift - Deploy to OpenShift cluster"
-	@echo "  clean            - Clean build artifacts"
-
 # Backend targets
 .PHONY: build-backend
 build-backend:
@@ -33,6 +19,25 @@ build-backend:
 run-backend: build-backend
 	@echo "Starting backend server locally..."
 	cd $(BACKEND_DIR) && uv run uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+
+
+.PHONY: ruff
+ruff: format-backend fix-backend lint-backend
+
+.PHONY: lint-backend
+lint-backend:
+	@echo "Linting backend code..."
+	cd $(BACKEND_DIR) && uv run --group dev ruff check .
+
+.PHONY: format-backend
+format-backend:
+	@echo "Formatting backend code..."
+	cd $(BACKEND_DIR) && uv run --group dev ruff format .
+
+.PHONY: fix-backend
+fix-backend:
+	@echo "Fixing backend code issues..."
+	cd $(BACKEND_DIR) && uv run --group dev ruff check --fix .
 
 # Frontend targets
 .PHONY: build-frontend
