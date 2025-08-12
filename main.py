@@ -1,6 +1,4 @@
-import asyncio
 import json
-import time
 from typing import Dict, List, Optional
 from uuid import uuid4
 
@@ -155,9 +153,7 @@ async def websocket_chat(websocket: WebSocket):
                             conversation = conversation_sessions[session_id]
                         else:
                             conversation = ConversationHistory()
-                            conversation_sessions[conversation.session_id] = (
-                                conversation
-                            )
+                            conversation_sessions[conversation.session_id] = conversation
 
                         conversation.add_user_message(message)
 
@@ -216,11 +212,7 @@ async def websocket_chat(websocket: WebSocket):
                         )
 
             except json.JSONDecodeError:
-                await websocket.send_text(
-                    json.dumps(
-                        {"type": WSMessageType.ERROR, "error": "Invalid JSON format"}
-                    )
-                )
+                await websocket.send_text(json.dumps({"type": WSMessageType.ERROR, "error": "Invalid JSON format"}))
             except Exception as e:
                 await websocket.send_text(
                     json.dumps(
@@ -250,13 +242,9 @@ async def chat_with_model(request: ChatRequest):
         response = model.invoke(conversation.get_messages())
         conversation.add_assistant_message(response.content)
 
-        return ChatResponse(
-            message=response.content, session_id=conversation.session_id
-        )
+        return ChatResponse(message=response.content, session_id=conversation.session_id)
     except Exception as e:
-        raise HTTPException(
-            status_code=500, detail=f"Something went wrong, an error occurred: {str(e)}"
-        )
+        raise HTTPException(status_code=500, detail=f"Something went wrong, an error occurred: {str(e)}") from e
 
 
 @app.post("/session/new", response_model=SessionResponse)
