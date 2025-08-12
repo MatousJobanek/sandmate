@@ -245,62 +245,7 @@ async def health():
     return {"status": "healthy"}
 
 
-def run_chatbot():
-    print(
-        "🤖 Welcome to the Developer Sandbox Assistant! Type 'quit', 'exit', or 'bye' to end the conversation.")
-    print("Type 'clear' to reset conversation history.\n")
-
-    memory = ConversationHistory()
-
-    while True:
-        try:
-            user_input = input("\n> ").strip()
-
-            # for exit commands
-            if user_input.lower() in ["quit", "exit", "bye"]:
-                print("\n👋 Conversation ended.")
-                break
-
-            if user_input.lower() == "clear":
-                memory.clear_history()
-                print("\n🧹 Conversation history cleared.")
-                continue
-
-            if not user_input:
-                continue
-
-            memory.add_user_message(user_input)
-
-            print("Thinking...")
-            response = model.invoke(memory.get_messages())
-            memory.add_assistant_message(response.content)
-
-            print(f"\nAssistant: {response.content}")
-
-        except KeyboardInterrupt:
-            print("\n👋 Conversation ended.")
-            break
-
-        except Exception as e:
-            print(f"🚨 Something went wrong, an error occurred: {e}")
-            print("Please try again.")
-
-
-def generate_response_with_retry(message, max_retries=3):
-    for attempt in range(max_retries):
-        try:
-            response = model.invoke(message)
-            return response.content
-        except Exception as e:
-            if attempt == max_retries - 1:
-                return f"❌ Sorry, I'm having trouble connecting. Error: {str(e)}"
-            print(
-                f"Error while connecting to the model, retrying... ({attempt + 1}/{max_retries})")
-            time.sleep(2)
-
-
 if __name__ == "__main__":
     import uvicorn
 
     uvicorn.run(app, host="0.0.0.0", port=8000)
-    # run_chatbot()
