@@ -4,11 +4,11 @@ WORKDIR /app
 
 RUN pip install uv
 
-COPY pyproject.toml uv.lock* ./
+COPY ../pyproject.toml uv.lock* ./
 
 RUN uv sync --frozen
 
-COPY . .
+COPY agent .
 
 EXPOSE 8000
 

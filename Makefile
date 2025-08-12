@@ -2,12 +2,13 @@
 # Simple build, test, and deployment automation
 
 # Variables
-BACKEND_DIR = .
+BACKEND_DIR = agent
 FRONTEND_DIR = frontend
 IMAGE_NAME = sagent
 IMAGE_TAG = latest
-REGISTRY = your-registry
-FULL_IMAGE = $(REGISTRY)/$(IMAGE_NAME):$(IMAGE_TAG)
+TARGET_REGISTRY := quay.io
+QUAY_USERNAME ?= ${QUAY_NAMESPACE}
+SAGENT_IMAGE = $(TARGET_REGISTRY)/$(QUAY_USERNAME)/sagent:$(IMAGE_TAG)
 
 # Backend targets
 .PHONY: build-backend
@@ -54,13 +55,12 @@ run-frontend: build-frontend
 .PHONY: build-podman
 build-podman:
 	@echo "Building container image..."
-	podman build -t $(IMAGE_NAME):$(IMAGE_TAG) .
-	podman tag $(IMAGE_NAME):$(IMAGE_TAG) $(FULL_IMAGE)
+	podman build -t $(SAGENT_IMAGE) -f $(BACKEND_DIR)/Dockerfile .
 
 .PHONY: push-podman
 push-podman: build-podman
 	@echo "Pushing container image to registry..."
-	podman push $(FULL_IMAGE)
+	podman push $(SAGENT_IMAGE)
 
 # Combined targets
 .PHONY: build
@@ -71,7 +71,7 @@ build: build-backend build-frontend build-podman
 deploy-backend: push-podman
 	@echo "Deploying to OpenShift cluster..."
 	@echo "Make sure you are logged into your OpenShift cluster"
-	oc apply -f deploy.yaml
+	cat deploy/deploy.yaml | SAGENT_IMAGE=${SAGENT_IMAGE} envsubst | oc apply -f -
 
 # Utility targets
 .PHONY: clean
@@ -79,4 +79,4 @@ clean:
 	@echo "Cleaning build artifacts..."
 	cd $(FRONTEND_DIR) && rm -rf dist node_modules
 	cd $(BACKEND_DIR) && rm -rf .venv __pycache__ *.pyc
-	podman rmi $(IMAGE_NAME):$(IMAGE_TAG) $(FULL_IMAGE) 2>/dev/null || true
+	podman rmi $(SAGENT_IMAGE) 2>/dev/null || true
