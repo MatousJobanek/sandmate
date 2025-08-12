@@ -11,7 +11,7 @@ const getWebSocketURL = () => {
 
     // In development, frontend runs on port 3000, backend on 8000
     if (host === 'localhost' || host === '127.0.0.1') {
-        return `${protocol}//${host}:8000/ws/chat`;
+        return `${protocol}//${host}:8001/ws/chat`;
     }
 
     // In production, assume same host

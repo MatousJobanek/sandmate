@@ -3,6 +3,7 @@
 
 # Variables
 BACKEND_DIR = agent
+MCP_DIR = ocmcp
 FRONTEND_DIR = frontend
 IMAGE_NAME = sagent
 IMAGE_TAG = latest
@@ -14,12 +15,18 @@ SAGENT_IMAGE = $(TARGET_REGISTRY)/$(QUAY_USERNAME)/sagent:$(IMAGE_TAG)
 .PHONY: build-backend
 build-backend:
 	@echo "Building backend dependencies..."
-	cd $(BACKEND_DIR) && uv sync
+	uv sync
 
 .PHONY: run-backend
 run-backend: build-backend
 	@echo "Starting backend server locally..."
-	cd $(BACKEND_DIR) && uv run uvicorn main:app --host 0.0.0.0 --port 8000 --reload
+	cd $(BACKEND_DIR) && uv run uvicorn main:app --host 0.0.0.0 --port 8001 --reload
+
+
+.PHONY: run-mcp
+run-mcp: build-backend
+	@echo "Starting MCP server locally..."
+	cd $(MCP_DIR) && uv run main.py
 
 
 .PHONY: ruff
@@ -28,17 +35,17 @@ ruff: format-backend fix-backend lint-backend
 .PHONY: lint-backend
 lint-backend:
 	@echo "Linting backend code..."
-	cd $(BACKEND_DIR) && uv run --group dev ruff check .
+	uv run --group dev ruff check .
 
 .PHONY: format-backend
 format-backend:
 	@echo "Formatting backend code..."
-	cd $(BACKEND_DIR) && uv run --group dev ruff format .
+	uv run --group dev ruff format .
 
 .PHONY: fix-backend
 fix-backend:
 	@echo "Fixing backend code issues..."
-	cd $(BACKEND_DIR) && uv run --group dev ruff check --fix .
+	uv run --group dev ruff check --fix .
 
 # Frontend targets
 .PHONY: build-frontend

@@ -78,7 +78,7 @@ The frontend communicates with the backend through these endpoints:
 - `POST /chat` - Send a message to the assistant
 - `DELETE /session/{session_id}` - Clear session history
 
-The Vite configuration includes a proxy that routes `/api/*` requests to `http://localhost:8000`.
+The Vite configuration includes a proxy that routes `/api/*` requests to `http://localhost:8001`.
 
 ## Technologies Used
 

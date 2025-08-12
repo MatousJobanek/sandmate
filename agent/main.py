@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from langchain.chat_models import init_chat_model
 from pydantic import BaseModel
 from starlette.websockets import WebSocketDisconnect
+from client import *
 
 load_dotenv()
 
@@ -24,9 +25,8 @@ conversation_sessions: Dict[str, "ConversationHistory"] = {}
 class ConversationHistory:
     def __init__(
         self,
-        system_prompt="You are helpful assistant helping OpenShift developer managing his or her own namespace.",
     ):
-        self.messages = [{"role": "system", "content": system_prompt}]
+        self.messages = []
         self.session_id = str(uuid4())
 
     def add_user_message(self, content: str):
@@ -155,7 +155,7 @@ async def websocket_chat(websocket: WebSocket):
                             conversation = ConversationHistory()
                             conversation_sessions[conversation.session_id] = conversation
 
-                        conversation.add_user_message(message)
+                        await process_message_with_tools(websocket, conversation, message)
 
                         await websocket.send_text(
                             json.dumps(
@@ -166,40 +166,7 @@ async def websocket_chat(websocket: WebSocket):
                             )
                         )
 
-                        # Stream the response
-                        full_response = ""
-                        try:
-                            for chunk in model.stream(conversation.get_messages()):
-                                if chunk.content:
-                                    full_response += chunk.content
-                                    await websocket.send_text(
-                                        json.dumps(
-                                            {
-                                                "type": WSMessageType.CHUNK,
-                                                "content": chunk.content,
-                                            }
-                                        )
-                                    )
-
-                            conversation.add_assistant_message(full_response)
-
-                            await websocket.send_text(
-                                json.dumps(
-                                    {
-                                        "type": WSMessageType.END,
-                                    }
-                                )
-                            )
-
-                        except Exception as e:
-                            await websocket.send_text(
-                                json.dumps(
-                                    {
-                                        "type": WSMessageType.ERROR,
-                                        "error": f"Error generating response: {str(e)}",
-                                    }
-                                )
-                            )
+                        await process_response()
 
                     case _:
                         await websocket.send_text(
@@ -226,6 +193,69 @@ async def websocket_chat(websocket: WebSocket):
         print("WebSocket connection closed")
     except Exception as e:
         print(f"WebSocket error: {str(e)}")
+
+
+async def process_response(websocket: WebSocket, prompt: List[Dict[str, str]]) -> str:
+    # Stream the response
+    full_response = ""
+    try:
+        for chunk in model.stream(prompt):
+            if chunk.content:
+                full_response += chunk.content
+                await websocket.send_text(
+                    json.dumps(
+                        {
+                            "type": WSMessageType.CHUNK,
+                            "content": chunk.content,
+                        }
+                    )
+                )
+
+        await websocket.send_text(
+            json.dumps(
+                {
+                    "type": WSMessageType.END,
+                }
+            )
+        )
+
+        return full_response
+
+    except Exception as e:
+        await websocket.send_text(
+            json.dumps(
+                {
+                    "type": WSMessageType.ERROR,
+                    "error": f"Error generating response: {str(e)}",
+                }
+            )
+        )
+
+
+async def process_message_with_tools(websocket: WebSocket, conversation: ConversationHistory, user_message: str):
+    conversation.add_user_message(user_message)
+
+    available_tools = await get_tools()
+
+    system_prompt = (
+        f"""You are helpful assistant helping OpenShift developer managing his or her own namespace.
+
+You can use the available tools
+{available_tools}
+CRITICAL FORMATTING RULES:
+Always use the following JSON format:
+{{
+  messageToUser: "message to be printed to the user",
+  toolCall: "Tool to be called. Empty if not needed",
+  parameters:  "Parameter values only",
+}}
+""",
+    )
+    prompt = [{"role": "system", "content": system_prompt}]
+    prompt.extend(conversation.get_messages())
+
+    response = await process_response(websocket, prompt)
+    conversation.add_assistant_message(response)
 
 
 @app.post("/chat", response_model=ChatResponse)
@@ -275,4 +305,4 @@ async def health():
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="0.0.0.0", port=8000)
+    uvicorn.run(app, host="0.0.0.0", port=8001)
