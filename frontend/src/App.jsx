@@ -1,9 +1,18 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
 import { flushSync } from 'react-dom';
+import { marked } from 'marked';
 import './App.css';
 
 const API_BASE_URL = '/api';
 const WS_URL = 'ws://localhost:8000/ws/chat'; // Change to wss:// for HTTPS
+
+// Configure marked options
+marked.setOptions({
+    breaks: true,  // Convert line breaks to <br>
+    gfm: true,     // GitHub Flavored Markdown
+    headerIds: false,  // Don't generate header IDs
+    mangle: false      // Don't mangle autolinks
+});
 
 const MessageTypes = {
     CHAT: 'chat',
@@ -14,6 +23,18 @@ const MessageTypes = {
     START: 'start',
     END: 'end',
     SESSION_INFO: 'session_info'
+};
+
+// Component to render markdown content
+const MarkdownContent = ({ content, isStreaming }) => {
+    const htmlContent = marked(content || '');
+
+    return (
+        <div
+            className="markdown-content"
+            dangerouslySetInnerHTML={{ __html: htmlContent }}
+        />
+    );
 };
 
 function App() {
@@ -261,9 +282,15 @@ function App() {
                         <div key={index} className={`message ${message.type}`}>
                             <div className="message-content">
                                 <div className="message-text">
-                                    {message.content}
-                                    {message.isStreaming && (
-                                        <span className="streaming-cursor">▊</span>
+                                    {message.type === 'assistant' ? (
+                                        <>
+                                            <MarkdownContent content={message.content} isStreaming={message.isStreaming} />
+                                            {message.isStreaming && (
+                                                <span className="streaming-cursor">▊</span>
+                                            )}
+                                        </>
+                                    ) : (
+                                        message.content
                                     )}
                                 </div>
                                 <div className="message-time">{message.timestamp}</div>
