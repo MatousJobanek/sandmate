@@ -13,7 +13,7 @@ from starlette.websockets import WebSocketDisconnect
 
 load_dotenv()
 
-base_url = "https://generativelanguage.googleapis.com/v1beta/",
+base_url = ("https://generativelanguage.googleapis.com/v1beta/",)
 model = "gemini-2.0-flash"
 model_provider = "google_genai"
 
@@ -24,8 +24,10 @@ conversation_sessions: Dict[str, "ConversationHistory"] = {}
 
 
 class ConversationHistory:
-    def __init__(self,
-                 system_prompt="You are helpful assistant helping OpenShift developer managing his or her own namespace."):
+    def __init__(
+        self,
+        system_prompt="You are helpful assistant helping OpenShift developer managing his or her own namespace.",
+    ):
         self.messages = [{"role": "system", "content": system_prompt}]
         self.session_id = str(uuid4())
 
@@ -98,96 +100,136 @@ async def websocket_chat(websocket: WebSocket):
                 match message_type:
                     case WSMessageType.NEW_SESSION:
                         conversation = ConversationHistory()
-                        conversation_sessions[
-                            conversation.session_id] = conversation
+                        conversation_sessions[conversation.session_id] = conversation
 
-                        await websocket.send_text(json.dumps({
-                            "type": WSMessageType.SESSION_INFO,
-                            "session_id": conversation.session_id,
-                            "message": "Welcome to the Developer Sandbox Assistant!"
-                        }))
+                        await websocket.send_text(
+                            json.dumps(
+                                {
+                                    "type": WSMessageType.SESSION_INFO,
+                                    "session_id": conversation.session_id,
+                                    "message": "Welcome to the Developer Sandbox Assistant!",
+                                }
+                            )
+                        )
 
                     case WSMessageType.CLEAR_SESSION:
                         session_id = message_data.get("session_id")
                         if session_id and session_id in conversation_sessions:
                             conversation_sessions[session_id].clear_history()
-                            await websocket.send_text(json.dumps({
-                                "type": WSMessageType.SESSION_INFO,
-                                "session_id": session_id,
-                                "message": "Session history cleared"
-                            }))
+                            await websocket.send_text(
+                                json.dumps(
+                                    {
+                                        "type": WSMessageType.SESSION_INFO,
+                                        "session_id": session_id,
+                                        "message": "Session history cleared",
+                                    }
+                                )
+                            )
 
                         else:
-                            await websocket.send_text(json.dumps({
-                                "type": WSMessageType.ERROR,
-                                "error": "Session not found"
-                            }))
+                            await websocket.send_text(
+                                json.dumps(
+                                    {
+                                        "type": WSMessageType.ERROR,
+                                        "error": "Session not found",
+                                    }
+                                )
+                            )
 
                     case WSMessageType.CHAT:
                         message = message_data.get("message", "")
                         session_id = message_data.get("session_id")
 
                         if not message.strip():
-                            await websocket.send_text(json.dumps({
-                                "type": WSMessageType.ERROR,
-                                "error": "Empty message"
-                            }))
+                            await websocket.send_text(
+                                json.dumps(
+                                    {
+                                        "type": WSMessageType.ERROR,
+                                        "error": "Empty message",
+                                    }
+                                )
+                            )
                             continue
 
                         if session_id and session_id in conversation_sessions:
                             conversation = conversation_sessions[session_id]
                         else:
                             conversation = ConversationHistory()
-                            conversation_sessions[
-                                conversation.session_id] = conversation
+                            conversation_sessions[conversation.session_id] = (
+                                conversation
+                            )
 
                         conversation.add_user_message(message)
 
-                        await websocket.send_text(json.dumps({
-                            "type": WSMessageType.START,
-                            "session_id": conversation.session_id,
-                        }))
+                        await websocket.send_text(
+                            json.dumps(
+                                {
+                                    "type": WSMessageType.START,
+                                    "session_id": conversation.session_id,
+                                }
+                            )
+                        )
 
                         # Stream the response
                         full_response = ""
                         try:
-                            for chunk in model.stream(
-                                    conversation.get_messages()):
+                            for chunk in model.stream(conversation.get_messages()):
                                 if chunk.content:
                                     full_response += chunk.content
-                                    await websocket.send_text(json.dumps({
-                                        "type": WSMessageType.CHUNK,
-                                        "content": chunk.content,
-                                    }))
+                                    await websocket.send_text(
+                                        json.dumps(
+                                            {
+                                                "type": WSMessageType.CHUNK,
+                                                "content": chunk.content,
+                                            }
+                                        )
+                                    )
 
                             conversation.add_assistant_message(full_response)
 
-                            await websocket.send_text(json.dumps({
-                                "type": WSMessageType.END,
-                            }))
+                            await websocket.send_text(
+                                json.dumps(
+                                    {
+                                        "type": WSMessageType.END,
+                                    }
+                                )
+                            )
 
                         except Exception as e:
-                            await websocket.send_text(json.dumps({
-                                "type": WSMessageType.ERROR,
-                                "error": f"Error generating response: {str(e)}"
-                            }))
+                            await websocket.send_text(
+                                json.dumps(
+                                    {
+                                        "type": WSMessageType.ERROR,
+                                        "error": f"Error generating response: {str(e)}",
+                                    }
+                                )
+                            )
 
                     case _:
-                        await websocket.send_text(json.dumps({
-                            "type": WSMessageType.ERROR,
-                            "error": f"Unknown message type: {message_type}"
-                        }))
+                        await websocket.send_text(
+                            json.dumps(
+                                {
+                                    "type": WSMessageType.ERROR,
+                                    "error": f"Unknown message type: {message_type}",
+                                }
+                            )
+                        )
 
             except json.JSONDecodeError:
-                await websocket.send_text(json.dumps({
-                    "type": WSMessageType.ERROR,
-                    "error": "Invalid JSON format"
-                }))
+                await websocket.send_text(
+                    json.dumps(
+                        {"type": WSMessageType.ERROR, "error": "Invalid JSON format"}
+                    )
+                )
             except Exception as e:
-                await websocket.send_text(json.dumps({
-                    "type": WSMessageType.ERROR,
-                    "error": f"Unexpected error: {str(e)}"
-                }))
+                await websocket.send_text(
+                    json.dumps(
+                        {
+                            "type": WSMessageType.ERROR,
+                            "error": f"Unexpected error: {str(e)}",
+                        }
+                    )
+                )
     except WebSocketDisconnect:
         print("WebSocket connection closed")
     except Exception as e:
@@ -209,12 +251,12 @@ async def chat_with_model(request: ChatRequest):
         conversation.add_assistant_message(response.content)
 
         return ChatResponse(
-            message=response.content,
-            session_id=conversation.session_id
+            message=response.content, session_id=conversation.session_id
         )
     except Exception as e:
-        raise HTTPException(status_code=500,
-                            detail=f"Something went wrong, an error occurred: {str(e)}")
+        raise HTTPException(
+            status_code=500, detail=f"Something went wrong, an error occurred: {str(e)}"
+        )
 
 
 @app.post("/session/new", response_model=SessionResponse)
@@ -223,7 +265,7 @@ async def new_chat_session():
     conversation_sessions[conversation.session_id] = conversation
     return SessionResponse(
         session_id=conversation.session_id,
-        message="Welcome to the Developer Sandbox Assistant!"
+        message="Welcome to the Developer Sandbox Assistant!",
     )
 
 
@@ -234,10 +276,7 @@ async def clear_session(session_id: str):
 
     conversation_sessions[session_id].clear_history()
 
-    return SessionResponse(
-        session_id=session_id,
-        message="Session history cleared"
-    )
+    return SessionResponse(session_id=session_id, message="Session history cleared")
 
 
 @app.get("/health")
