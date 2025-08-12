@@ -4,7 +4,21 @@ import { marked } from 'marked';
 import './App.css';
 
 const API_BASE_URL = '/api';
-const WS_URL = 'ws://localhost:8000/ws/chat'; // Change to wss:// for HTTPS
+// WebSocket URL that works for both development and production
+const getWebSocketURL = () => {
+    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+    const host = window.location.hostname;
+
+    // In development, frontend runs on port 3000, backend on 8000
+    if (host === 'localhost' || host === '127.0.0.1') {
+        return `${protocol}//${host}:8000/ws/chat`;
+    }
+
+    // In production, assume same host
+    return `${protocol}//${window.location.host}/ws/chat`;
+};
+
+const WS_URL = getWebSocketURL();
 
 // Configure marked options
 marked.setOptions({
@@ -70,6 +84,7 @@ function App() {
             wsRef.current.onmessage = (event) => {
                 try {
                     const data = JSON.parse(event.data);
+                    console.log('WS Message:', data.type, data.content ? `"${data.content.substring(0, 50)}..."` : '');
 
                     switch (data.type) {
                         case MessageTypes.SESSION_INFO:
