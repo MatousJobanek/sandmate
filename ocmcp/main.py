@@ -1,6 +1,6 @@
 from mcp.server.fastmcp import FastMCP
 
-mcp = FastMCP("StatelessOCMCPServer", stateless_http=True)
+mcp = FastMCP("StatelessOCMCPServer", stateless_http=True, port=8001)
 
 
 @mcp.tool(name="run_oc", title="Run OC command",
