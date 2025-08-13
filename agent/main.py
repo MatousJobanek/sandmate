@@ -1,6 +1,5 @@
 import json
 from typing import Dict, List, Optional
-from uuid import uuid4
 
 from client import call_tool, get_tools
 from dotenv import load_dotenv
@@ -19,15 +18,21 @@ model_provider = "google_genai"
 # Initialize the model
 model = init_chat_model(model, model_provider=model_provider)
 
-conversation_sessions: Dict[str, "ConversationHistory"] = {}
+# Single conversation history for the entire application
+conversation_history: Optional["ConversationHistory"] = None
+
+
+def get_conversation_history() -> "ConversationHistory":
+    """Get or create the single conversation history instance."""
+    global conversation_history
+    if conversation_history is None:
+        conversation_history = ConversationHistory()
+    return conversation_history
 
 
 class ConversationHistory:
-    def __init__(
-        self,
-    ):
+    def __init__(self):
         self.messages = []
-        self.session_id = str(uuid4())
 
     def add_user_message(self, content: str):
         self.messages.append({"role": "user", "content": content})
@@ -42,8 +47,9 @@ class ConversationHistory:
         return self.messages
 
     def clear_history(self):
-        system_context = self.messages[0]
-        self.messages = [system_context]
+        # Keep system context if it exists (messages with role "system")
+        system_messages = [msg for msg in self.messages if msg.get("role") == "system"]
+        self.messages = system_messages
 
 
 class ToolCall:
@@ -141,22 +147,18 @@ def _process_section(section_type: str, content: List[str], variables: dict):
 
 class ChatRequest(BaseModel):
     message: str
-    session_id: Optional[str] = None
 
 
 class ChatResponse(BaseModel):
     message: str
-    session_id: str
 
 
 class SessionResponse(BaseModel):
     message: str
-    session_id: str
 
 
 class WSMessageType:
     CHAT = "chat"
-    NEW_SESSION = "new_session"
     CLEAR_SESSION = "clear_session"
     ERROR = "error"
     START = "start"
@@ -184,6 +186,17 @@ app.add_middleware(
 @app.websocket("/ws/chat")
 async def websocket_chat(websocket: WebSocket):
     await websocket.accept()
+    
+    # Send welcome message immediately upon connection
+    await websocket.send_text(
+        json.dumps(
+            {
+                "type": WSMessageType.SESSION_INFO,
+                "message": "Welcome to the Developer Sandbox Assistant!",
+            }
+        )
+    )
+    
     try:
         while True:
             data = await websocket.receive_text()
@@ -193,47 +206,20 @@ async def websocket_chat(websocket: WebSocket):
                 message_type = message_data.get("type")
 
                 match message_type:
-                    case WSMessageType.NEW_SESSION:
-                        conversation = ConversationHistory()
-                        conversation_sessions[conversation.session_id] = conversation
-
+                    case WSMessageType.CLEAR_SESSION:
+                        conversation = get_conversation_history()
+                        conversation.clear_history()
                         await websocket.send_text(
                             json.dumps(
                                 {
                                     "type": WSMessageType.SESSION_INFO,
-                                    "session_id": conversation.session_id,
-                                    "message": "Welcome to the Developer Sandbox Assistant!",
+                                    "message": "Session history cleared",
                                 }
                             )
                         )
 
-                    case WSMessageType.CLEAR_SESSION:
-                        session_id = message_data.get("session_id")
-                        if session_id and session_id in conversation_sessions:
-                            conversation_sessions[session_id].clear_history()
-                            await websocket.send_text(
-                                json.dumps(
-                                    {
-                                        "type": WSMessageType.SESSION_INFO,
-                                        "session_id": session_id,
-                                        "message": "Session history cleared",
-                                    }
-                                )
-                            )
-
-                        else:
-                            await websocket.send_text(
-                                json.dumps(
-                                    {
-                                        "type": WSMessageType.ERROR,
-                                        "error": "Session not found",
-                                    }
-                                )
-                            )
-
                     case WSMessageType.CHAT:
                         message = message_data.get("message", "")
-                        session_id = message_data.get("session_id")
 
                         if not message.strip():
                             await websocket.send_text(
@@ -246,18 +232,13 @@ async def websocket_chat(websocket: WebSocket):
                             )
                             continue
 
-                        if session_id and session_id in conversation_sessions:
-                            conversation = conversation_sessions[session_id]
-                        else:
-                            conversation = ConversationHistory()
-                            conversation_sessions[conversation.session_id] = conversation
+                        conversation = get_conversation_history()
 
                         # Send START message before processing
                         await websocket.send_text(
                             json.dumps(
                                 {
                                     "type": WSMessageType.START,
-                                    "session_id": conversation.session_id,
                                 }
                             )
                         )
@@ -334,7 +315,6 @@ async def send_message_to_user(
             {
                 "type": message_type,
                 "content": message,
-                "session_id": conversation.session_id,
             }
         )
     )
@@ -412,7 +392,6 @@ ToolParameters:
                     {
                         "type": WSMessageType.ERROR,
                         "error": f"Error calling tool {tool_call.name}: {str(e)}",
-                        "session_id": conversation.session_id,
                     }
                 )
             )
@@ -421,40 +400,30 @@ ToolParameters:
 @app.post("/chat", response_model=ChatResponse)
 async def chat_with_model(request: ChatRequest):
     try:
-        if request.session_id and request.session_id in conversation_sessions:
-            conversation = conversation_sessions[request.session_id]
-        else:
-            conversation = ConversationHistory()
-            conversation_sessions[conversation.session_id] = conversation
-
+        conversation = get_conversation_history()
         conversation.add_user_message(request.message)
 
         response = model.invoke(conversation.get_messages())
         conversation.add_assistant_message(response.content)
 
-        return ChatResponse(message=response.content, session_id=conversation.session_id)
+        return ChatResponse(message=response.content)
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Something went wrong, an error occurred: {str(e)}") from e
 
 
 @app.post("/session/new", response_model=SessionResponse)
 async def new_chat_session():
-    conversation = ConversationHistory()
-    conversation_sessions[conversation.session_id] = conversation
+    # In single conversation mode, just return welcome message
     return SessionResponse(
-        session_id=conversation.session_id,
         message="Welcome to the Developer Sandbox Assistant!",
     )
 
 
-@app.delete("/session/{session_id}", response_model=SessionResponse)
-async def clear_session(session_id: str):
-    if session_id not in conversation_sessions:
-        raise HTTPException(status_code=404, detail="Session not found")
-
-    conversation_sessions[session_id].clear_history()
-
-    return SessionResponse(session_id=session_id, message="Session history cleared")
+@app.delete("/session/clear", response_model=SessionResponse)
+async def clear_session():
+    conversation = get_conversation_history()
+    conversation.clear_history()
+    return SessionResponse(message="Session history cleared")
 
 
 @app.get("/health")

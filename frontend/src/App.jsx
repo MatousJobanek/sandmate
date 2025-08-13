@@ -29,7 +29,6 @@ marked.setOptions({
 
 const MessageTypes = {
     CHAT: 'chat',
-    NEW_SESSION: 'new_session',
     CLEAR_SESSION: 'clear_session',
     ERROR: 'error',
     START: 'start',
@@ -55,7 +54,7 @@ function App() {
     const [messages, setMessages] = useState([]);
     const [inputValue, setInputValue] = useState('');
     const [isLoading, setIsLoading] = useState(false);
-    const [sessionId, setSessionId] = useState(null);
+    // Removed sessionId state since we now use a single conversation
     const [isConnected, setIsConnected] = useState(false);
 
     const messagesEndRef = useRef(null);
@@ -92,7 +91,7 @@ function App() {
             wsRef.current.onopen = () => {
                 console.log('WebSocket connected');
                 setIsConnected(true);
-                createNewSession();
+                // Welcome message will be sent automatically by the server
             };
 
             wsRef.current.onmessage = (event) => {
@@ -102,7 +101,6 @@ function App() {
 
                     switch (data.type) {
                         case MessageTypes.SESSION_INFO:
-                            setSessionId(data.session_id);
                             setMessages([{
                                 type: 'assistant',
                                 content: data.message,
@@ -111,7 +109,6 @@ function App() {
                             break;
 
                         case MessageTypes.START:
-                            setSessionId(data.session_id);
                             setIsLoading(true);
                             break;
 
@@ -184,19 +181,7 @@ function App() {
         return false;
     };
 
-    const createNewSession = () => {
-        const success = sendWebSocketMessage({
-            type: MessageTypes.NEW_SESSION
-        });
 
-        if (!success) {
-            setMessages([{
-                type: 'system',
-                content: 'Failed to connect to the assistant. Please try again.',
-                timestamp: new Date().toLocaleTimeString()
-            }]);
-        }
-    };
 
     const sendMessage = () => {
         if (!inputValue.trim() || isLoading || !isConnected) return;
@@ -212,8 +197,7 @@ function App() {
 
         const success = sendWebSocketMessage({
             type: MessageTypes.CHAT,
-            message: inputValue,
-            session_id: sessionId
+            message: inputValue
         });
 
         if (!success) {
@@ -236,11 +220,10 @@ function App() {
     };
 
     const clearSession = () => {
-        if (!sessionId || !isConnected) return;
+        if (!isConnected) return;
 
         const success = sendWebSocketMessage({
-            type: MessageTypes.CLEAR_SESSION,
-            session_id: sessionId
+            type: MessageTypes.CLEAR_SESSION
         });
 
         if (!success) {
@@ -276,16 +259,9 @@ function App() {
                     <button
                         onClick={clearSession}
                         className="btn btn-secondary"
-                        disabled={!isConnected || !sessionId}
-                    >
-                        Clear History
-                    </button>
-                    <button
-                        onClick={createNewSession}
-                        className="btn btn-secondary"
                         disabled={!isConnected}
                     >
-                        New Session
+                        Clear History
                     </button>
                 </div>
             </header>
