@@ -373,7 +373,12 @@ ToolParameters:
     tool_call = model_response.tool_call
     if tool_call:
         try:
-            to_print = tool_call.parameters.replace("command: ", "$ ")
+            # Format the tool call command more clearly
+            if tool_call.parameters.startswith("command: "):
+                command = tool_call.parameters.replace("command: ", "", 1)
+                to_print = f"$ {command}"
+            else:
+                to_print = tool_call.parameters
             await send_message_to_user(websocket, conversation, to_print, WSMessageType.TOOL_CALL)
 
             # Call the tool

@@ -123,7 +123,7 @@ function App() {
                         case MessageTypes.TOOL_CALL:
                             setMessages(prev => [...prev, {
                                 type: 'tool-call',
-                                content: `🔧 Tool Call: ${data.content}`,
+                                content: `🔧 **Tool Call:**\n\`\`\`bash\n${data.content}\n\`\`\``,
                                 timestamp: new Date().toLocaleTimeString()
                             }]);
                             break;
@@ -131,7 +131,7 @@ function App() {
                         case MessageTypes.TOOL_CALL_RESULT:
                             setMessages(prev => [...prev, {
                                 type: 'tool-result',
-                                content: `📄 Tool Result: ${data.content}`,
+                                content: `📄 **Tool Result:**\n\`\`\`\n${data.content}\n\`\`\``,
                                 timestamp: new Date().toLocaleTimeString()
                             }]);
                             break;
@@ -272,7 +272,7 @@ function App() {
                         <div key={index} className={`message ${message.type}`}>
                             <div className="message-content">
                                 <div className="message-text">
-                                    {message.type === 'assistant' ? (
+                                    {(message.type === 'assistant' || message.type === 'tool-call' || message.type === 'tool-result') ? (
                                         <MarkdownContent content={message.content} />
                                     ) : (
                                         message.content
