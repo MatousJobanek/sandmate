@@ -107,6 +107,20 @@
     text-align: center;
 }
 
+.message.tool-call .message-content {
+    background-color: #e3f2fd;
+    color: #1565c0;
+    border: 1px solid #bbdefb;
+    border-left: 4px solid #2196f3;
+}
+
+.message.tool-result .message-content {
+    background-color: #f3e5f5;
+    color: #7b1fa2;
+    border: 1px solid #e1bee7;
+    border-left: 4px solid #9c27b0;
+}
+
 .message-text {
     line-height: 1.4;
     word-wrap: break-word;
@@ -235,24 +249,7 @@
     margin: 1.5rem 0;
 }
 
-.streaming-cursor {
-    animation: blink 1s infinite;
-    color: #667eea;
-    font-weight: bold;
-}
 
-@keyframes blink {
-
-    0%,
-    50% {
-        opacity: 1;
-    }
-
-    51%,
-    100% {
-        opacity: 0;
-    }
-}
 
 .message-time {
     font-size: 0.75rem;

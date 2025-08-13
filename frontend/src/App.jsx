@@ -1,5 +1,4 @@
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { flushSync } from 'react-dom';
 import { marked } from 'marked';
 import './App.css';
 
@@ -33,14 +32,15 @@ const MessageTypes = {
     NEW_SESSION: 'new_session',
     CLEAR_SESSION: 'clear_session',
     ERROR: 'error',
-    CHUNK: 'chunk',
     START: 'start',
     END: 'end',
+    TOOL_CALL: 'tool_call',
+    TOOL_CALL_RESULT: 'tool_call_result',
     SESSION_INFO: 'session_info'
 };
 
 // Component to render markdown content
-const MarkdownContent = ({ content, isStreaming }) => {
+const MarkdownContent = ({ content }) => {
     const htmlContent = marked(content || '');
 
     return (
@@ -57,8 +57,7 @@ function App() {
     const [isLoading, setIsLoading] = useState(false);
     const [sessionId, setSessionId] = useState(null);
     const [isConnected, setIsConnected] = useState(false);
-    const [currentResponse, setCurrentResponse] = useState('');
-    const currentResponseRef = useRef('');
+
     const messagesEndRef = useRef(null);
     const wsRef = useRef(null);
     const inputRef = useRef(null);
@@ -69,7 +68,7 @@ function App() {
 
     useEffect(() => {
         scrollToBottom();
-    }, [messages, currentResponse]);
+    }, [messages]);
 
     // Auto-focus the input field when the component mounts and when connected
     useEffect(() => {
@@ -113,61 +112,39 @@ function App() {
 
                         case MessageTypes.START:
                             setSessionId(data.session_id);
-                            currentResponseRef.current = '';
-                            setCurrentResponse('');
+                            setIsLoading(true);
+                            break;
+
+                        case MessageTypes.CHAT:
                             setMessages(prev => [...prev, {
                                 type: 'assistant',
-                                content: '',
-                                timestamp: new Date().toLocaleTimeString(),
-                                isStreaming: true
+                                content: data.content,
+                                timestamp: new Date().toLocaleTimeString()
                             }]);
                             break;
 
-                        case MessageTypes.CHUNK:
-                            // Debug logging
-                            console.log('Received chunk:', data.content, 'Length:', data.content.length);
+                        case MessageTypes.TOOL_CALL:
+                            setMessages(prev => [...prev, {
+                                type: 'tool-call',
+                                content: `🔧 Tool Call: ${data.content}`,
+                                timestamp: new Date().toLocaleTimeString()
+                            }]);
+                            break;
 
-                            // Use ref to avoid stale closure issues
-                            currentResponseRef.current += data.content;
-
-                            // Force synchronous update to ensure streaming effect is visible
-                            flushSync(() => {
-                                setCurrentResponse(currentResponseRef.current);
-                                setMessages(prev => {
-                                    const newMessages = [...prev];
-                                    const lastIndex = newMessages.length - 1;
-                                    if (lastIndex >= 0 && newMessages[lastIndex].isStreaming) {
-                                        newMessages[lastIndex] = {
-                                            ...newMessages[lastIndex],
-                                            content: currentResponseRef.current
-                                        };
-                                    }
-                                    return newMessages;
-                                });
-                            });
+                        case MessageTypes.TOOL_CALL_RESULT:
+                            setMessages(prev => [...prev, {
+                                type: 'tool-result',
+                                content: `📄 Tool Result: ${data.content}`,
+                                timestamp: new Date().toLocaleTimeString()
+                            }]);
                             break;
 
                         case MessageTypes.END:
                             setIsLoading(false);
-                            currentResponseRef.current = '';
-                            setCurrentResponse('');
-                            setMessages(prev => {
-                                const newMessages = [...prev];
-                                const lastIndex = newMessages.length - 1;
-                                if (lastIndex >= 0 && newMessages[lastIndex].isStreaming) {
-                                    newMessages[lastIndex] = {
-                                        ...newMessages[lastIndex],
-                                        isStreaming: false
-                                    };
-                                }
-                                return newMessages;
-                            });
                             break;
 
                         case MessageTypes.ERROR:
                             setIsLoading(false);
-                            currentResponseRef.current = '';
-                            setCurrentResponse('');
                             setMessages(prev => [...prev, {
                                 type: 'system',
                                 content: `Error: ${data.error}`,
@@ -320,12 +297,7 @@ function App() {
                             <div className="message-content">
                                 <div className="message-text">
                                     {message.type === 'assistant' ? (
-                                        <>
-                                            <MarkdownContent content={message.content} isStreaming={message.isStreaming} />
-                                            {message.isStreaming && (
-                                                <span className="streaming-cursor">▊</span>
-                                            )}
-                                        </>
+                                        <MarkdownContent content={message.content} />
                                     ) : (
                                         message.content
                                     )}
@@ -334,7 +306,7 @@ function App() {
                             </div>
                         </div>
                     ))}
-                    {isLoading && messages.length > 0 && !messages[messages.length - 1]?.isStreaming && (
+                    {isLoading && (
                         <div className="message assistant">
                             <div className="message-content">
                                 <div className="message-text">
