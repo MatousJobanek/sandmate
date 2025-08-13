@@ -326,7 +326,9 @@ async def process_message_with_tools(websocket: WebSocket, conversation: Convers
 You can use the available tools
 {available_tools}
 CRITICAL FORMATTING RULES:
-Always use the following format:
+1. ALWAYS include colons after section headers: "MessageToUser:", "ToolCall:", "ToolParameters:"
+2. For ToolCall and ToolParameters, provide ONLY the pure string (no YAML, no code blocks, no triple backticks)
+3. STOP immediately after "ToolParameters:" section
 
 MessageToUser: 
 <message to be printed to the user>
@@ -346,10 +348,12 @@ ToolParameters:
 
     response = await model.ainvoke(prompt)
     response_content = response.content
+    print(response_content)
     conversation.add_assistant_message(response_content)
 
     # Parse the response to extract message and potential tool call
     model_response = parse_assistant_response(response_content)
+    print(f"parsed: {model_response.message_to_user}")
 
     # Send the message to user
     if model_response.message_to_user:

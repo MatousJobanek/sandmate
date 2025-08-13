@@ -1,5 +1,6 @@
 from mcp import ClientSession, Tool
 from mcp.client.streamable_http import streamablehttp_client
+import json
 
 url = "http://localhost:8001/mcp"
 
@@ -37,7 +38,21 @@ async def call_tool(tool_name: str, arguments: str) -> str:
                 await client.initialize()
                 # call the tool
                 print(f"calling tool {tool_name} with arguments {arguments}")
-                result = await client.call_tool(tool_name, arguments)
+                # Convert string arguments to proper dict structure for MCP
+                try:
+                    if arguments.strip():
+                        # Try to parse as JSON first
+                        try:
+                            tool_arguments = json.loads(arguments)
+                        except json.JSONDecodeError:
+                            # If not JSON, treat as a single 'command' parameter for our oc tool
+                            tool_arguments = {"command": arguments}
+                    else:
+                        tool_arguments = {}
+                except Exception:
+                    tool_arguments = {"command": arguments}
+
+                result = await client.call_tool(name=tool_name, arguments=tool_arguments)
                 print("Server replied:", result)
                 return result
     except Exception as e:

@@ -3,22 +3,30 @@ import subprocess
 
 from mcp.server.fastmcp import FastMCP
 
-mcp = FastMCP("StatelessOCMCPServer", stateless_http=True, port=8001)
+mcp = FastMCP("StatelessOCMCPServer", stateless_http=True, port=8001, json_response=False)
 
 
 @mcp.tool(
     name="run_oc",
     title="Run oc command",
     description="Run oc command, the kubeconfig is already properly set."
-    + " The provided command should be complete including the oc command itself.",
+    + " The provided command should be complete including the oc command itself."
+    + " Use ALWAYS the format command: <the whole oc command>.",
 )
 async def oc(command: str) -> str:
     """Execute an oc command and return its output."""
+    print(f"MCP Server: Received command parameter: '{command}'")
     try:
         # Parse the command safely using shlex
-        cmd_args = ["oc"] + shlex.split(command)
+        if command.startswith("command:"):
+            command = command[len("command:") :]
+        cmd_args = shlex.split(command.strip())
+        
+        # If the command doesn't start with 'oc', prepend it
+        if not cmd_args or cmd_args[0] != "oc":
+            cmd_args = ["oc"] + cmd_args
 
-        print(f"Executing command: {' '.join(cmd_args)}")
+        print(f"MCP Server: Executing command: {' '.join(cmd_args)}")
 
         # Run the command and capture output
         result = subprocess.run(
@@ -35,14 +43,21 @@ async def oc(command: str) -> str:
                 error_msg += f"\nError: {result.stderr.strip()}"
             if result.stdout:
                 error_msg += f"\nOutput: {result.stdout.strip()}"
+            print(f"MCP Server: Command failed, returning: {error_msg}")
             return error_msg
 
-        return result.stdout.strip() if result.stdout else "Command executed successfully (no output)"
+        output = result.stdout.strip() if result.stdout else "Command executed successfully (no output)"
+        print(f"MCP Server: Command succeeded, returning: {output}")
+        return output
 
     except subprocess.TimeoutExpired:
-        return "Error: Command timed out after 30 seconds"
+        error_msg = "Error: Command timed out after 30 seconds"
+        print(f"MCP Server: Timeout error, returning: {error_msg}")
+        return error_msg
     except Exception as e:
-        return f"Error executing command: {str(e)}"
+        error_msg = f"Error executing command: {str(e)}"
+        print(f"MCP Server: Exception error, returning: {error_msg}")
+        return error_msg
 
 
 if __name__ == "__main__":

@@ -26,7 +26,7 @@ run-backend: build-backend
 .PHONY: run-mcp
 run-mcp: build-backend
 	@echo "Starting MCP server locally..."
-	cd $(MCP_DIR) && uv run main.py
+	cd $(MCP_DIR) && uv run main.py --reload
 
 
 .PHONY: ruff
