@@ -1,6 +1,7 @@
+import json
+
 from mcp import ClientSession, Tool
 from mcp.client.streamable_http import streamablehttp_client
-import json
 
 url = "http://localhost:8001/mcp"
 
@@ -25,7 +26,7 @@ async def get_tools() -> list[Tool]:
         return []
 
 
-async def call_tool(tool_name: str, arguments: str) -> str:
+async def call_tool(tool_name: str, arguments: str) -> str | None:
     try:
         async with streamablehttp_client(url) as (
             read_stream,
@@ -54,6 +55,8 @@ async def call_tool(tool_name: str, arguments: str) -> str:
 
                 result = await client.call_tool(name=tool_name, arguments=tool_arguments)
                 print("Server replied:", result)
-                return result
+                if result.content:
+                    return result.content[0].text
+                return ""
     except Exception as e:
         print(f"calling tool error: {str(e)}")

@@ -35,6 +35,9 @@ class ConversationHistory:
     def add_assistant_message(self, content: str):
         self.messages.append({"role": "assistant", "content": content})
 
+    def add_tool_result(self, content: str):
+        self.messages.append({"role": "tool", "content": content})
+
     def get_messages(self) -> List[Dict[str, str]]:
         return self.messages
 
@@ -303,7 +306,9 @@ async def process_response(websocket: WebSocket, prompt: List[Dict[str, str]]) -
         )
 
 
-async def send_message_to_user(websocket: WebSocket, conversation: ConversationHistory, message: str, message_type: WSMessageType):
+async def send_message_to_user(
+    websocket: WebSocket, conversation: ConversationHistory, message: str, message_type: str
+):
     await websocket.send_text(
         json.dumps(
             {
@@ -313,7 +318,6 @@ async def send_message_to_user(websocket: WebSocket, conversation: ConversationH
             }
         )
     )
-
 
 
 async def process_message_with_tools(websocket: WebSocket, conversation: ConversationHistory, user_message: str):
@@ -375,11 +379,13 @@ ToolParameters:
     tool_call = model_response.tool_call
     if tool_call:
         try:
-            await send_message_to_user(websocket, conversation, tool_call.parameters, WSMessageType.TOOL_CALL)
+            to_print = tool_call.parameters.replace("command: ", "$ ")
+            await send_message_to_user(websocket, conversation, to_print, WSMessageType.TOOL_CALL)
 
             # Call the tool
             tool_result = await call_tool(tool_call.name, tool_call.parameters)
 
+            conversation.add_tool_result(str(tool_result))
             # Send tool result
             await send_message_to_user(websocket, conversation, str(tool_result), WSMessageType.TOOL_CALL_RESULT)
 

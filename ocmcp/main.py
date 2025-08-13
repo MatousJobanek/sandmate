@@ -21,7 +21,7 @@ async def oc(command: str) -> str:
         if command.startswith("command:"):
             command = command[len("command:") :]
         cmd_args = shlex.split(command.strip())
-        
+
         # If the command doesn't start with 'oc', prepend it
         if not cmd_args or cmd_args[0] != "oc":
             cmd_args = ["oc"] + cmd_args
@@ -46,7 +46,7 @@ async def oc(command: str) -> str:
             print(f"MCP Server: Command failed, returning: {error_msg}")
             return error_msg
 
-        output = result.stdout.strip() if result.stdout else "Command executed successfully (no output)"
+        output = result.stdout.strip()
         print(f"MCP Server: Command succeeded, returning: {output}")
         return output
 
