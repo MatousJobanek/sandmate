@@ -36,6 +36,7 @@ async def call_tool(tool_name: str, arguments: str) -> str:
                 # Initialize the connection
                 await client.initialize()
                 # call the tool
+                print(f"calling tool {tool_name} with arguments {arguments}")
                 result = await client.call_tool(tool_name, arguments)
                 print("Server replied:", result)
                 return result

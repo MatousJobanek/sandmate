@@ -2,7 +2,7 @@ import json
 from typing import Dict, List, Optional
 from uuid import uuid4
 
-from client import *
+from client import call_tool, get_tools
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
@@ -43,6 +43,95 @@ class ConversationHistory:
         self.messages = [system_context]
 
 
+class ToolCall:
+    def __init__(self):
+        self.name: str | None = None
+        self.parameters: str | None = None
+
+
+class ModelResponse:
+    def __init__(self):
+        self.message_to_user: str = ""
+        self.tool_call: ToolCall | None = ToolCall()
+
+
+def parse_assistant_response(response: str) -> ModelResponse:
+    model_response = ModelResponse()
+
+    # Split the response into lines for easier processing
+    lines = response.strip().split("\n")
+
+    current_section = None
+    current_content = []
+
+    for line in lines:
+        line = line.strip()
+
+        # Check for section headers
+        if line.startswith("MessageToUser:"):
+            if current_section and current_content:
+                # Process previous section
+                _process_section(current_section, current_content, locals())
+            current_section = "message"
+            current_content = []
+            # Add any content after the colon on the same line
+            remaining = line[len("MessageToUser:") :].strip()
+            if remaining:
+                current_content.append(remaining)
+
+        elif line.startswith("ToolCall:"):
+            if current_section and current_content:
+                # Process previous section
+                _process_section(current_section, current_content, locals())
+            current_section = "tool"
+            current_content = []
+            # Add any content after the colon on the same line
+            remaining = line[len("ToolCall:") :].strip()
+            if remaining:
+                current_content.append(remaining)
+
+        elif line.startswith("ToolParameters:"):
+            if current_section and current_content:
+                # Process previous section
+                _process_section(current_section, current_content, locals())
+            current_section = "parameters"
+            current_content = []
+            # Add any content after the colon on the same line
+            remaining = line[len("ToolParameters:") :].strip()
+            if remaining:
+                current_content.append(remaining)
+
+        else:
+            # Add line to current section content
+            if line or current_content:  # Include empty lines only if we already have content
+                current_content.append(line)
+
+    # Process the final section
+    if current_section and current_content:
+        _process_section(current_section, current_content, locals())
+
+    # If no sections were found, treat the entire response as message to user
+    if not model_response.message_to_user and not model_response.tool_name and not model_response.tool_parameters:
+        model_response.message_to_user = response.strip()
+
+    if not model_response.tool_call.name or not model_response.tool_call.parameters:
+        model_response.tool_call = None
+
+    return model_response
+
+
+def _process_section(section_type: str, content: List[str], variables: dict):
+    """Helper function to process a section and update the appropriate variable."""
+    content_str = "\n".join(content).strip()
+
+    if section_type == "message":
+        variables["model_response"].message_to_user = content_str
+    elif section_type == "tool":
+        variables["model_response"].tool_call.name = content_str if content_str else None
+    elif section_type == "parameters":
+        variables["model_response"].tool_call.parameters = content_str if content_str else None
+
+
 class ChatRequest(BaseModel):
     message: str
     session_id: Optional[str] = None
@@ -67,6 +156,8 @@ class WSMessageType:
     START = "start"
     END = "end"
     SESSION_INFO = "session_info"
+    TOOL_CALL = "tool_call_start"
+    TOOL_CALL_RESULT = "tool_call_result"
 
 
 app = FastAPI(
@@ -184,33 +275,33 @@ async def websocket_chat(websocket: WebSocket):
         print(f"WebSocket error: {str(e)}")
 
 
-async def process_response(websocket: WebSocket, prompt: List[Dict[str, str]]) -> str:
-    # Stream the response
-    full_response = ""
-    try:
-        for chunk in model.stream(prompt):
-            if chunk.content:
-                full_response += chunk.content
-                await websocket.send_text(
-                    json.dumps(
-                        {
-                            "type": WSMessageType.CHUNK,
-                            "content": chunk.content,
-                        }
-                    )
-                )
+# async def process_response(websocket: WebSocket, prompt: List[Dict[str, str]]) -> str:
+#     # Stream the response
+#     full_response = ""
+#     try:
+#         for chunk in model.stream(prompt):
+#             if chunk.content:
+#                 full_response += chunk.content
+#                 await websocket.send_text(
+#                     json.dumps(
+#                         {
+#                             "type": WSMessageType.CHUNK,
+#                             "content": chunk.content,
+#                         }
+#                     )
+#                 )
 
-        return full_response
+#         return full_response
 
-    except Exception as e:
-        await websocket.send_text(
-            json.dumps(
-                {
-                    "type": WSMessageType.ERROR,
-                    "error": f"Error generating response: {str(e)}",
-                }
-            )
-        )
+#     except Exception as e:
+#         await websocket.send_text(
+#             json.dumps(
+#                 {
+#                     "type": WSMessageType.ERROR,
+#                     "error": f"Error generating response: {str(e)}",
+#                 }
+#             )
+#         )
 
 
 async def process_message_with_tools(websocket: WebSocket, conversation: ConversationHistory, user_message: str):
@@ -235,12 +326,17 @@ async def process_message_with_tools(websocket: WebSocket, conversation: Convers
 You can use the available tools
 {available_tools}
 CRITICAL FORMATTING RULES:
-Always use the following JSON format:
-{{
-  messageToUser: "message to be printed to the user",
-  toolCall: "Tool to be called. Empty if not needed",
-  parameters:  "Parameter values only",
-}}
+Always use the following format:
+
+MessageToUser: 
+<message to be printed to the user>
+
+ToolCall:
+<the name of the tool to be called. The section is missing if no tool call is needed>
+
+ToolParameters:  
+<parameter values only>
+
 """,
     )
     prompt = [{"role": "system", "content": system_prompt}]
@@ -248,8 +344,70 @@ Always use the following JSON format:
 
     print(prompt)
 
-    response = await process_response(websocket, prompt)
-    conversation.add_assistant_message(response)
+    response = await model.ainvoke(prompt)
+    response_content = response.content
+    conversation.add_assistant_message(response_content)
+
+    # Parse the response to extract message and potential tool call
+    model_response = parse_assistant_response(response_content)
+
+    # Send the message to user
+    if model_response.message_to_user:
+        await websocket.send_text(
+            json.dumps(
+                {
+                    "type": WSMessageType.CHAT,
+                    "content": model_response.message_to_user,
+                    "session_id": conversation.session_id,
+                }
+            )
+        )
+
+    # Handle tool call if present
+    tool_call = model_response.tool_call
+    if tool_call:
+        try:
+            # Send notification that tool is being called
+            await websocket.send_text(
+                json.dumps(
+                    {
+                        "type": WSMessageType.TOOL_CALL,
+                        "tool_name": tool_call.name,
+                        "session_id": conversation.session_id,
+                    }
+                )
+            )
+
+            # Call the tool
+            tool_result = await call_tool(tool_call.name, tool_call.parameters)
+
+            # Send tool result
+            await websocket.send_text(
+                json.dumps(
+                    {
+                        "type": WSMessageType.TOOL_CALL_RESULT,
+                        "tool_name": tool_call.name,
+                        "result": str(tool_result),
+                        "session_id": conversation.session_id,
+                    }
+                )
+            )
+
+            # Add tool call and result to conversation history
+            conversation.add_assistant_message(f"Tool call: {tool_call.name} with parameters: {tool_call.parameters}")
+            conversation.add_assistant_message(f"Tool result: {tool_result}")
+
+        except Exception as e:
+            # Send error notification
+            await websocket.send_text(
+                json.dumps(
+                    {
+                        "type": WSMessageType.ERROR,
+                        "error": f"Error calling tool {tool_call.name}: {str(e)}",
+                        "session_id": conversation.session_id,
+                    }
+                )
+            )
 
     await websocket.send_text(
         json.dumps(
@@ -258,6 +416,7 @@ Always use the following JSON format:
             }
         )
     )
+
 
 @app.post("/chat", response_model=ChatResponse)
 async def chat_with_model(request: ChatRequest):
