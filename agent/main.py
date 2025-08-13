@@ -155,12 +155,9 @@ class WSMessageType:
     CHUNK = "chunk"
     START = "start"
     END = "end"
-    CHAT_START = "chat_start"
-    CHAT_END = "chat_end"
-    TOOL_CALL_START = "tool_call_start"
-    TOOL_CALL_END = "tool_call_end"
-    TOOL_CALL_RESULT_START = "tool_call_result_start"
-    TOOL_CALL_RESULT_END = "tool_call_result_end"
+    CHAT = "chat"
+    TOOL_CALL = "tool_call"
+    TOOL_CALL_RESULT = "tool_call_result"
     SESSION_INFO = "session_info"
 
 
@@ -308,34 +305,17 @@ async def process_response(websocket: WebSocket, prompt: List[Dict[str, str]]) -
         )
 
 
-async def send_message_to_user(websocket: WebSocket, conversation: ConversationHistory, message: str, message_start_type: WSMessageType, message_end_type: WSMessageType):
+async def send_message_to_user(websocket: WebSocket, conversation: ConversationHistory, message: str, message_type: WSMessageType):
     await websocket.send_text(
         json.dumps(
             {
-                "type": message_start_type,
+                "type": message_type,
+                "content": message,
                 "session_id": conversation.session_id,
             }
         )
     )
 
-    for chunk in message:
-        await websocket.send_text(
-            json.dumps(
-                {
-                    "type": WSMessageType.CHUNK,
-                    "content": chunk,
-                }
-            )
-        )
-
-    await websocket.send_text(
-        json.dumps(
-            {
-                "type": message_end_type,
-                "session_id": conversation.session_id,
-            }
-        )
-    )
 
 
 async def process_message_with_tools(websocket: WebSocket, conversation: ConversationHistory, user_message: str):
@@ -391,28 +371,19 @@ ToolParameters:
 
     # Send the message to user
     if model_response.message_to_user:
-        await send_message_to_user(websocket, conversation, model_response.message_to_user, WSMessageType.CHAT_START, WSMessageType.CHAT_END)
+        await send_message_to_user(websocket, conversation, model_response.message_to_user, WSMessageType.CHAT)
 
     # Handle tool call if present
     tool_call = model_response.tool_call
     if tool_call:
         try:
-            await send_message_to_user(websocket, conversation, tool_call.parameters, WSMessageType.TOOL_CALL_START, WSMessageType.TOOL_CALL_END)
+            await send_message_to_user(websocket, conversation, tool_call.parameters, WSMessageType.TOOL_CALL)
 
             # Call the tool
             tool_result = await call_tool(tool_call.name, tool_call.parameters)
 
             # Send tool result
-            await websocket.send_text(
-                json.dumps(
-                    {
-                        "type": WSMessageType.TOOL_CALL_RESULT,
-                        "tool_name": tool_call.name,
-                        "result": str(tool_result),
-                        "session_id": conversation.session_id,
-                    }
-                )
-            )
+            await send_message_to_user(websocket, conversation, str(tool_result), WSMessageType.TOOL_CALL_RESULT)
 
             # Add tool call and result to conversation history
             conversation.add_assistant_message(f"Tool call: {tool_call.name} with parameters: {tool_call.parameters}")
