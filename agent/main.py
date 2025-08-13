@@ -35,8 +35,8 @@ class ConversationHistory:
     def add_assistant_message(self, content: str):
         self.messages.append({"role": "assistant", "content": content})
 
-    def add_tool_result(self, name, content: str, tool_call_id: str):
-        self.messages.append({"role": "tool", "name": name, "content": content, "tool_call_id": tool_call_id})
+    def add_tool_result(self, name, content: str):
+        self.messages.append({"role": "assistant", "content": f"Tool '{name}' result: {content}"})
 
     def get_messages(self) -> List[Dict[str, str]]:
         return self.messages
@@ -50,7 +50,6 @@ class ToolCall:
     def __init__(self):
         self.name: str | None = None
         self.parameters: str | None = None
-        self.id: str | None = None
 
 
 class ModelResponse:
@@ -115,14 +114,15 @@ def parse_assistant_response(response: str) -> ModelResponse:
         _process_section(current_section, current_content, locals())
 
     # If no sections were found, treat the entire response as message to user
-    if not model_response.message_to_user and not model_response.tool_call.name and not model_response.tool_call.parameters:
+    if (
+        not model_response.message_to_user
+        and not model_response.tool_call.name
+        and not model_response.tool_call.parameters
+    ):
         model_response.message_to_user = response.strip()
 
     if not model_response.tool_call.name or not model_response.tool_call.parameters:
         model_response.tool_call = None
-    elif model_response.tool_call.name and model_response.tool_call.parameters:
-        # Generate a unique tool call ID
-        model_response.tool_call.id = str(uuid4())
 
     return model_response
 
@@ -341,17 +341,22 @@ async def send_message_to_user(
 
 
 async def process_message_with_tools(websocket: WebSocket, conversation: ConversationHistory):
-    print("processing messages")
     # Get tools
     available_tools = await get_tools()
     system_prompt = (
         f"""You are helpful assistant helping OpenShift developer managing his or her own namespace.
 
-You can use the available tools
+You can use the available tools:
 {available_tools}
-When a tool is used, then the output will be provided with the whole history of the conversation for additional analysis.
+
+When a tool is executed, the result will be provided to you for analysis. You should:
+1. Analyze the tool output
+2. Summarize findings for the user
+3. Suggest next steps if appropriate
+4. Answer any follow-up questions based on the tool results
+
 CRITICAL FORMATTING RULES:
-1. ALWAYS include colons after section headers: "MessageToUser:", "ToolCall:", "ToolParameters:"
+1. ALWAYS include a new line after section headers: "MessageToUser:" "ToolCall:" "ToolParameters:"
 2. For ToolCall and ToolParameters, provide ONLY the pure string (no YAML, no code blocks, no triple backticks)
 3. STOP immediately after "ToolParameters:" section
 
@@ -367,23 +372,18 @@ ToolParameters:
 """,
     )
     prompt = [{"role": "system", "content": system_prompt}]
-    # Only include user and assistant messages, exclude tool messages to avoid format conflicts
-    for message in conversation.get_messages():
-        if message["role"] in ["user", "assistant"]:
-            prompt.append(message)
+    prompt.extend(conversation.get_messages())
 
-    print(prompt)
+    print("prompt", prompt)
 
-    print("calling LLM")
     response = model.invoke(prompt)
-    print("LLM called")
     response_content = response.content
-    print(response_content)
+
+    print("response_content", response_content)
     conversation.add_assistant_message(response_content)
 
     # Parse the response to extract message and potential tool call
     model_response = parse_assistant_response(response_content)
-    print(f"parsed: {model_response.message_to_user}")
 
     # Send the message to user
     if model_response.message_to_user:
@@ -399,7 +399,7 @@ ToolParameters:
             # Call the tool
             tool_result = await call_tool(tool_call.name, tool_call.parameters)
 
-            conversation.add_tool_result(tool_call.name, str(tool_result), tool_call.id)
+            conversation.add_tool_result(tool_call.name, str(tool_result))
             # Send tool result
             await send_message_to_user(websocket, conversation, str(tool_result), WSMessageType.TOOL_CALL_RESULT)
 
@@ -416,8 +416,6 @@ ToolParameters:
                     }
                 )
             )
-
-
 
 
 @app.post("/chat", response_model=ChatResponse)
