@@ -35,8 +35,8 @@ class ConversationHistory:
     def add_assistant_message(self, content: str):
         self.messages.append({"role": "assistant", "content": content})
 
-    def add_tool_result(self, name, content: str):
-        self.messages.append({"role": "tool", "name": name, "content": content})
+    def add_tool_result(self, name, content: str, tool_call_id: str):
+        self.messages.append({"role": "tool", "name": name, "content": content, "tool_call_id": tool_call_id})
 
     def get_messages(self) -> List[Dict[str, str]]:
         return self.messages
@@ -50,6 +50,7 @@ class ToolCall:
     def __init__(self):
         self.name: str | None = None
         self.parameters: str | None = None
+        self.id: str | None = None
 
 
 class ModelResponse:
@@ -114,11 +115,14 @@ def parse_assistant_response(response: str) -> ModelResponse:
         _process_section(current_section, current_content, locals())
 
     # If no sections were found, treat the entire response as message to user
-    if not model_response.message_to_user and not model_response.tool_name and not model_response.tool_parameters:
+    if not model_response.message_to_user and not model_response.tool_call.name and not model_response.tool_call.parameters:
         model_response.message_to_user = response.strip()
 
     if not model_response.tool_call.name or not model_response.tool_call.parameters:
         model_response.tool_call = None
+    elif model_response.tool_call.name and model_response.tool_call.parameters:
+        # Generate a unique tool call ID
+        model_response.tool_call.id = str(uuid4())
 
     return model_response
 
@@ -363,7 +367,10 @@ ToolParameters:
 """,
     )
     prompt = [{"role": "system", "content": system_prompt}]
-    prompt.extend(conversation.get_messages())
+    # Only include user and assistant messages, exclude tool messages to avoid format conflicts
+    for message in conversation.get_messages():
+        if message["role"] in ["user", "assistant"]:
+            prompt.append(message)
 
     print(prompt)
 
@@ -392,7 +399,7 @@ ToolParameters:
             # Call the tool
             tool_result = await call_tool(tool_call.name, tool_call.parameters)
 
-            conversation.add_tool_result(tool_call.name, str(tool_result))
+            conversation.add_tool_result(tool_call.name, str(tool_result), tool_call.id)
             # Send tool result
             await send_message_to_user(websocket, conversation, str(tool_result), WSMessageType.TOOL_CALL_RESULT)
 
