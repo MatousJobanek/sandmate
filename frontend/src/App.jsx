@@ -61,6 +61,7 @@ function App() {
     const currentResponseRef = useRef('');
     const messagesEndRef = useRef(null);
     const wsRef = useRef(null);
+    const inputRef = useRef(null);
 
     const scrollToBottom = () => {
         messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -69,6 +70,20 @@ function App() {
     useEffect(() => {
         scrollToBottom();
     }, [messages, currentResponse]);
+
+    // Auto-focus the input field when the component mounts and when connected
+    useEffect(() => {
+        if (inputRef.current && isConnected) {
+            inputRef.current.focus();
+        }
+    }, [isConnected]);
+
+    // Auto-focus on initial mount
+    useEffect(() => {
+        if (inputRef.current) {
+            inputRef.current.focus();
+        }
+    }, []);
 
     // WebSocket connection management
     const connectWebSocket = useCallback(() => {
@@ -234,6 +249,13 @@ function App() {
         }
 
         setInputValue('');
+
+        // Re-focus the input field after sending
+        setTimeout(() => {
+            if (inputRef.current) {
+                inputRef.current.focus();
+            }
+        }, 0);
     };
 
     const clearSession = () => {
@@ -330,6 +352,7 @@ function App() {
 
                 <div className="input-container">
                     <textarea
+                        ref={inputRef}
                         value={inputValue}
                         onChange={(e) => setInputValue(e.target.value)}
                         onKeyPress={handleKeyPress}
