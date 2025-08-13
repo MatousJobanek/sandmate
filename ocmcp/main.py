@@ -47,6 +47,9 @@ async def oc(command: str) -> str:
             return error_msg
 
         output = result.stdout.strip()
+        if output:
+            output += "\n"
+        output += result.stderr.strip()
         print(f"MCP Server: Command succeeded, returning: {output}")
         return output
 
