@@ -2,13 +2,13 @@ import json
 from typing import Dict, List, Optional
 from uuid import uuid4
 
+from client import *
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from langchain.chat_models import init_chat_model
 from pydantic import BaseModel
 from starlette.websockets import WebSocketDisconnect
-from client import *
 
 load_dotenv()
 
@@ -157,17 +157,6 @@ async def websocket_chat(websocket: WebSocket):
 
                         await process_message_with_tools(websocket, conversation, message)
 
-                        await websocket.send_text(
-                            json.dumps(
-                                {
-                                    "type": WSMessageType.START,
-                                    "session_id": conversation.session_id,
-                                }
-                            )
-                        )
-
-                        await process_response()
-
                     case _:
                         await websocket.send_text(
                             json.dumps(
@@ -211,14 +200,6 @@ async def process_response(websocket: WebSocket, prompt: List[Dict[str, str]]) -
                     )
                 )
 
-        await websocket.send_text(
-            json.dumps(
-                {
-                    "type": WSMessageType.END,
-                }
-            )
-        )
-
         return full_response
 
     except Exception as e:
@@ -235,6 +216,17 @@ async def process_response(websocket: WebSocket, prompt: List[Dict[str, str]]) -
 async def process_message_with_tools(websocket: WebSocket, conversation: ConversationHistory, user_message: str):
     conversation.add_user_message(user_message)
 
+    # Send START message before processing
+    await websocket.send_text(
+        json.dumps(
+            {
+                "type": WSMessageType.START,
+                "session_id": conversation.session_id,
+            }
+        )
+    )
+
+    # Get tools
     available_tools = await get_tools()
 
     system_prompt = (
@@ -254,9 +246,18 @@ Always use the following JSON format:
     prompt = [{"role": "system", "content": system_prompt}]
     prompt.extend(conversation.get_messages())
 
+    print(prompt)
+
     response = await process_response(websocket, prompt)
     conversation.add_assistant_message(response)
 
+    await websocket.send_text(
+        json.dumps(
+            {
+                "type": WSMessageType.END,
+            }
+        )
+    )
 
 @app.post("/chat", response_model=ChatResponse)
 async def chat_with_model(request: ChatRequest):
@@ -305,4 +306,4 @@ async def health():
 if __name__ == "__main__":
     import uvicorn
 
-    uvicorn.run(app, host="0.0.0.0", port=8001)
+    uvicorn.run(app, host="0.0.0.0", port=8000)

@@ -1,22 +1,43 @@
-from mcp import Tool
+from mcp import ClientSession, Tool
 from mcp.client.streamable_http import streamablehttp_client
 
 url = "http://localhost:8001/mcp"
 
 
 async def get_tools() -> list[Tool]:
-    async with streamablehttp_client(url) as client:
-        await client.initialize()
-        # List available tools
-        tools = await client.list_tools()
-
-        print("Server replied:", tools)
-        return tools
+    try:
+        async with streamablehttp_client(url) as (
+            read_stream,
+            write_stream,
+            _,
+        ):
+            # Create a session using the client streams
+            async with ClientSession(read_stream, write_stream) as client:
+                # Initialize the connection
+                await client.initialize()
+                # List available tools
+                tools = await client.list_tools()
+                print(f"Available tools: {[tool.name for tool in tools.tools]}")
+                return tools
+    except Exception as e:
+        print(f"get tools error: {str(e)}")
+        return []
 
 
 async def call_tool(tool_name: str, arguments: str) -> str:
-    async with streamablehttp_client(url) as client:
-        await client.initialize()
-        result = await client.call_tool(tool_name, arguments)
-        print("Server replied:", result)
-        return result
+    try:
+        async with streamablehttp_client(url) as (
+            read_stream,
+            write_stream,
+            _,
+        ):
+            # Create a session using the client streams
+            async with ClientSession(read_stream, write_stream) as client:
+                # Initialize the connection
+                await client.initialize()
+                # call the tool
+                result = await client.call_tool(tool_name, arguments)
+                print("Server replied:", result)
+                return result
+    except Exception as e:
+        print(f"calling tool error: {str(e)}")
