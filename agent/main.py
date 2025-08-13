@@ -35,8 +35,8 @@ class ConversationHistory:
     def add_assistant_message(self, content: str):
         self.messages.append({"role": "assistant", "content": content})
 
-    def add_tool_result(self, content: str):
-        self.messages.append({"role": "tool", "content": content})
+    def add_tool_result(self, name, content: str):
+        self.messages.append({"role": "tool", "name": name, "content": content})
 
     def get_messages(self) -> List[Dict[str, str]]:
         return self.messages
@@ -248,8 +248,24 @@ async def websocket_chat(websocket: WebSocket):
                             conversation = ConversationHistory()
                             conversation_sessions[conversation.session_id] = conversation
 
-                        await process_message_with_tools(websocket, conversation, message)
-
+                        # Send START message before processing
+                        await websocket.send_text(
+                            json.dumps(
+                                {
+                                    "type": WSMessageType.START,
+                                    "session_id": conversation.session_id,
+                                }
+                            )
+                        )
+                        conversation.add_user_message(message)
+                        await process_message_with_tools(websocket, conversation)
+                        await websocket.send_text(
+                            json.dumps(
+                                {
+                                    "type": WSMessageType.END,
+                                }
+                            )
+                        )
                     case _:
                         await websocket.send_text(
                             json.dumps(
@@ -320,27 +336,16 @@ async def send_message_to_user(
     )
 
 
-async def process_message_with_tools(websocket: WebSocket, conversation: ConversationHistory, user_message: str):
-    conversation.add_user_message(user_message)
-
-    # Send START message before processing
-    await websocket.send_text(
-        json.dumps(
-            {
-                "type": WSMessageType.START,
-                "session_id": conversation.session_id,
-            }
-        )
-    )
-
+async def process_message_with_tools(websocket: WebSocket, conversation: ConversationHistory):
+    print("processing messages")
     # Get tools
     available_tools = await get_tools()
-
     system_prompt = (
         f"""You are helpful assistant helping OpenShift developer managing his or her own namespace.
 
 You can use the available tools
 {available_tools}
+When a tool is used, then the output will be provided with the whole history of the conversation for additional analysis.
 CRITICAL FORMATTING RULES:
 1. ALWAYS include colons after section headers: "MessageToUser:", "ToolCall:", "ToolParameters:"
 2. For ToolCall and ToolParameters, provide ONLY the pure string (no YAML, no code blocks, no triple backticks)
@@ -362,7 +367,9 @@ ToolParameters:
 
     print(prompt)
 
-    response = await model.ainvoke(prompt)
+    print("calling LLM")
+    response = model.invoke(prompt)
+    print("LLM called")
     response_content = response.content
     print(response_content)
     conversation.add_assistant_message(response_content)
@@ -385,9 +392,11 @@ ToolParameters:
             # Call the tool
             tool_result = await call_tool(tool_call.name, tool_call.parameters)
 
-            conversation.add_tool_result(str(tool_result))
+            conversation.add_tool_result(tool_call.name, str(tool_result))
             # Send tool result
             await send_message_to_user(websocket, conversation, str(tool_result), WSMessageType.TOOL_CALL_RESULT)
+
+            await process_message_with_tools(websocket, conversation)
 
         except Exception as e:
             # Send error notification
@@ -401,13 +410,7 @@ ToolParameters:
                 )
             )
 
-    await websocket.send_text(
-        json.dumps(
-            {
-                "type": WSMessageType.END,
-            }
-        )
-    )
+
 
 
 @app.post("/chat", response_model=ChatResponse)
