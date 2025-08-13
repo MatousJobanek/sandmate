@@ -155,9 +155,13 @@ class WSMessageType:
     CHUNK = "chunk"
     START = "start"
     END = "end"
+    CHAT_START = "chat_start"
+    CHAT_END = "chat_end"
+    TOOL_CALL_START = "tool_call_start"
+    TOOL_CALL_END = "tool_call_end"
+    TOOL_CALL_RESULT_START = "tool_call_result_start"
+    TOOL_CALL_RESULT_END = "tool_call_result_end"
     SESSION_INFO = "session_info"
-    TOOL_CALL = "tool_call_start"
-    TOOL_CALL_RESULT = "tool_call_result"
 
 
 app = FastAPI(
@@ -275,33 +279,63 @@ async def websocket_chat(websocket: WebSocket):
         print(f"WebSocket error: {str(e)}")
 
 
-# async def process_response(websocket: WebSocket, prompt: List[Dict[str, str]]) -> str:
-#     # Stream the response
-#     full_response = ""
-#     try:
-#         for chunk in model.stream(prompt):
-#             if chunk.content:
-#                 full_response += chunk.content
-#                 await websocket.send_text(
-#                     json.dumps(
-#                         {
-#                             "type": WSMessageType.CHUNK,
-#                             "content": chunk.content,
-#                         }
-#                     )
-#                 )
+async def process_response(websocket: WebSocket, prompt: List[Dict[str, str]]) -> str:
+    # Stream the response
+    full_response = ""
+    try:
+        for chunk in model.stream(prompt):
+            if chunk.content:
+                full_response += chunk.content
+                await websocket.send_text(
+                    json.dumps(
+                        {
+                            "type": WSMessageType.CHUNK,
+                            "content": chunk.content,
+                        }
+                    )
+                )
 
-#         return full_response
+        return full_response
 
-#     except Exception as e:
-#         await websocket.send_text(
-#             json.dumps(
-#                 {
-#                     "type": WSMessageType.ERROR,
-#                     "error": f"Error generating response: {str(e)}",
-#                 }
-#             )
-#         )
+    except Exception as e:
+        await websocket.send_text(
+            json.dumps(
+                {
+                    "type": WSMessageType.ERROR,
+                    "error": f"Error generating response: {str(e)}",
+                }
+            )
+        )
+
+
+async def send_message_to_user(websocket: WebSocket, conversation: ConversationHistory, message: str, message_start_type: WSMessageType, message_end_type: WSMessageType):
+    await websocket.send_text(
+        json.dumps(
+            {
+                "type": message_start_type,
+                "session_id": conversation.session_id,
+            }
+        )
+    )
+
+    for chunk in message:
+        await websocket.send_text(
+            json.dumps(
+                {
+                    "type": WSMessageType.CHUNK,
+                    "content": chunk,
+                }
+            )
+        )
+
+    await websocket.send_text(
+        json.dumps(
+            {
+                "type": message_end_type,
+                "session_id": conversation.session_id,
+            }
+        )
+    )
 
 
 async def process_message_with_tools(websocket: WebSocket, conversation: ConversationHistory, user_message: str):
@@ -357,30 +391,13 @@ ToolParameters:
 
     # Send the message to user
     if model_response.message_to_user:
-        await websocket.send_text(
-            json.dumps(
-                {
-                    "type": WSMessageType.CHAT,
-                    "content": model_response.message_to_user,
-                    "session_id": conversation.session_id,
-                }
-            )
-        )
+        await send_message_to_user(websocket, conversation, model_response.message_to_user, WSMessageType.CHAT_START, WSMessageType.CHAT_END)
 
     # Handle tool call if present
     tool_call = model_response.tool_call
     if tool_call:
         try:
-            # Send notification that tool is being called
-            await websocket.send_text(
-                json.dumps(
-                    {
-                        "type": WSMessageType.TOOL_CALL,
-                        "tool_name": tool_call.name,
-                        "session_id": conversation.session_id,
-                    }
-                )
-            )
+            await send_message_to_user(websocket, conversation, tool_call.parameters, WSMessageType.TOOL_CALL_START, WSMessageType.TOOL_CALL_END)
 
             # Call the tool
             tool_result = await call_tool(tool_call.name, tool_call.parameters)
