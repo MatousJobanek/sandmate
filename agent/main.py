@@ -389,10 +389,6 @@ ToolParameters:
             # Send tool result
             await send_message_to_user(websocket, conversation, str(tool_result), WSMessageType.TOOL_CALL_RESULT)
 
-            # Add tool call and result to conversation history
-            conversation.add_assistant_message(f"Tool call: {tool_call.name} with parameters: {tool_call.parameters}")
-            conversation.add_assistant_message(f"Tool result: {tool_result}")
-
         except Exception as e:
             # Send error notification
             await websocket.send_text(

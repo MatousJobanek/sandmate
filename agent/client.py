@@ -8,19 +8,20 @@ url = "http://localhost:8001/mcp"
 
 async def get_tools() -> list[Tool]:
     try:
-        async with streamablehttp_client(url) as (
-            read_stream,
-            write_stream,
-            _,
+        async with (
+            streamablehttp_client(url) as (
+                read_stream,
+                write_stream,
+                _,
+            ),
+            ClientSession(read_stream, write_stream) as client,
         ):
-            # Create a session using the client streams
-            async with ClientSession(read_stream, write_stream) as client:
-                # Initialize the connection
-                await client.initialize()
-                # List available tools
-                tools = await client.list_tools()
-                print(f"Available tools: {[tool.name for tool in tools.tools]}")
-                return tools
+            # Initialize the connection
+            await client.initialize()
+            # List available tools
+            tools = await client.list_tools()
+            print(f"Available tools: {[tool.name for tool in tools.tools]}")
+            return tools
     except Exception as e:
         print(f"get tools error: {str(e)}")
         return []
@@ -28,35 +29,36 @@ async def get_tools() -> list[Tool]:
 
 async def call_tool(tool_name: str, arguments: str) -> str | None:
     try:
-        async with streamablehttp_client(url) as (
-            read_stream,
-            write_stream,
-            _,
+        async with (
+            streamablehttp_client(url) as (
+                read_stream,
+                write_stream,
+                _,
+            ),
+            ClientSession(read_stream, write_stream) as client,
         ):
-            # Create a session using the client streams
-            async with ClientSession(read_stream, write_stream) as client:
-                # Initialize the connection
-                await client.initialize()
-                # call the tool
-                print(f"calling tool {tool_name} with arguments {arguments}")
-                # Convert string arguments to proper dict structure for MCP
-                try:
-                    if arguments.strip():
-                        # Try to parse as JSON first
-                        try:
-                            tool_arguments = json.loads(arguments)
-                        except json.JSONDecodeError:
-                            # If not JSON, treat as a single 'command' parameter for our oc tool
-                            tool_arguments = {"command": arguments}
-                    else:
-                        tool_arguments = {}
-                except Exception:
-                    tool_arguments = {"command": arguments}
+            # Initialize the connection
+            await client.initialize()
+            # call the tool
+            print(f"calling tool {tool_name} with arguments {arguments}")
+            # Convert string arguments to proper dict structure for MCP
+            try:
+                if arguments.strip():
+                    # Try to parse as JSON first
+                    try:
+                        tool_arguments = json.loads(arguments)
+                    except json.JSONDecodeError:
+                        # If not JSON, treat as a single 'command' parameter for our oc tool
+                        tool_arguments = {"command": arguments}
+                else:
+                    tool_arguments = {}
+            except Exception:
+                tool_arguments = {"command": arguments}
 
-                result = await client.call_tool(name=tool_name, arguments=tool_arguments)
-                print("Server replied:", result)
-                if result.content:
-                    return result.content[0].text
-                return ""
+            result = await client.call_tool(name=tool_name, arguments=tool_arguments)
+            print("Server replied:", result)
+            if result.content:
+                return result.content[0].text
+            return ""
     except Exception as e:
         print(f"calling tool error: {str(e)}")
