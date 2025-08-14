@@ -186,7 +186,7 @@ app.add_middleware(
 @app.websocket("/ws/chat")
 async def websocket_chat(websocket: WebSocket):
     await websocket.accept()
-    
+
     # Send welcome message immediately upon connection
     await websocket.send_text(
         json.dumps(
@@ -196,7 +196,7 @@ async def websocket_chat(websocket: WebSocket):
             }
         )
     )
-    
+
     try:
         while True:
             data = await websocket.receive_text()
@@ -243,7 +243,7 @@ async def websocket_chat(websocket: WebSocket):
                             )
                         )
                         conversation.add_user_message(message)
-                        await process_message_with_tools(websocket, conversation)
+                        await process_message_with_tools(websocket)
                         await websocket.send_text(
                             json.dumps(
                                 {
@@ -307,9 +307,7 @@ async def process_response(websocket: WebSocket, prompt: List[Dict[str, str]]) -
         )
 
 
-async def send_message_to_user(
-    websocket: WebSocket, conversation: ConversationHistory, message: str, message_type: str
-):
+async def send_message_to_user(websocket: WebSocket, message: str, message_type: str):
     await websocket.send_text(
         json.dumps(
             {
@@ -320,20 +318,24 @@ async def send_message_to_user(
     )
 
 
-async def process_message_with_tools(websocket: WebSocket, conversation: ConversationHistory):
+async def process_message_with_tools(websocket: WebSocket):
     # Get tools
     available_tools = await get_tools()
     system_prompt = (
-        f"""You are helpful assistant helping OpenShift developer managing his or her own namespace.
+        f"""You are helpful assistant helping OpenShift developer managing his or her own namespace. 
+User has edit permissions limited to one namespace, user cannot do any cluster-wide modifications, 
+user cannot create a new project.
 
 You can use the available tools:
 {available_tools}
 
-When a tool is executed, the result will be provided to you for analysis. You should:
+You should always:
 1. Analyze the tool output
 2. Summarize findings for the user
 3. Suggest next steps if appropriate
 4. Answer any follow-up questions based on the tool results
+
+Focus on finishing the goal of the user and reaching to the very end.
 
 CRITICAL FORMATTING RULES:
 1. ALWAYS include a new line after section headers: "MessageToUser:" "ToolCall:" "ToolParameters:"
@@ -352,6 +354,7 @@ ToolParameters:
 """,
     )
     prompt = [{"role": "system", "content": system_prompt}]
+    conversation = get_conversation_history()
     prompt.extend(conversation.get_messages())
 
     print("prompt", prompt)
@@ -367,7 +370,7 @@ ToolParameters:
 
     # Send the message to user
     if model_response.message_to_user:
-        await send_message_to_user(websocket, conversation, model_response.message_to_user, WSMessageType.CHAT)
+        await send_message_to_user(websocket, model_response.message_to_user, WSMessageType.CHAT)
 
     # Handle tool call if present
     tool_call = model_response.tool_call
@@ -379,16 +382,16 @@ ToolParameters:
                 to_print = f"$ {command}"
             else:
                 to_print = tool_call.parameters
-            await send_message_to_user(websocket, conversation, to_print, WSMessageType.TOOL_CALL)
+            await send_message_to_user(websocket, to_print, WSMessageType.TOOL_CALL)
 
             # Call the tool
             tool_result = await call_tool(tool_call.name, tool_call.parameters)
 
             conversation.add_tool_result(tool_call.name, str(tool_result))
             # Send tool result
-            await send_message_to_user(websocket, conversation, str(tool_result), WSMessageType.TOOL_CALL_RESULT)
+            await send_message_to_user(websocket, str(tool_result), WSMessageType.TOOL_CALL_RESULT)
 
-            await process_message_with_tools(websocket, conversation)
+            await process_message_with_tools(websocket)
 
         except Exception as e:
             # Send error notification

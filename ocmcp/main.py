@@ -11,7 +11,7 @@ mcp = FastMCP("StatelessOCMCPServer", stateless_http=True, port=8001, json_respo
     title="Run oc command",
     description="Run oc command, the kubeconfig is already properly set."
     + " The provided command should be complete including the oc command itself."
-    + " Use ALWAYS the format command: <the whole oc command>.",
+    + " Use ALWAYS the format 'command: <the whole oc command>.'",
 )
 async def oc(command: str) -> str:
     """Execute an oc command and return its output."""
