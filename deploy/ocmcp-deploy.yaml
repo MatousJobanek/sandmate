@@ -19,18 +19,6 @@ spec:
         image: ${OCMCP_IMAGE}
         ports:
         - containerPort: 8001
-        livenessProbe:
-          httpGet:
-            path: /
-            port: 8001
-          initialDelaySeconds: 30
-          periodSeconds: 10
-        readinessProbe:
-          httpGet:
-            path: /
-            port: 8001
-          initialDelaySeconds: 5
-          periodSeconds: 5
         resources:
           requests:
             memory: "128Mi"

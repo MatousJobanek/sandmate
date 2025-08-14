@@ -5,9 +5,8 @@ WORKDIR /app
 # Create non-root user for OpenShift compatibility
 RUN groupadd -r appuser && useradd -r -g appuser appuser
 
-# Set UV cache directory to a writable location and create it
-ENV UV_CACHE_DIR=/tmp/.uv-cache
-RUN mkdir -p /tmp/.uv-cache && chown -R appuser:appuser /tmp/.uv-cache && chmod -R 775 /tmp/.uv-cache
+# Disable UV cache to avoid OpenShift permission issues
+ENV UV_NO_CACHE=1
 
 # Install uv and sync dependencies as root first
 RUN pip install uv

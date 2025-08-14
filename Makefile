@@ -101,18 +101,24 @@ deploy-backend: push-podman
 	@echo "Deploying to OpenShift cluster..."
 	@echo "Make sure you are logged into your OpenShift cluster"
 	cat deploy/deploy.yaml | SAGENT_IMAGE=${SAGENT_IMAGE} envsubst | oc apply -f -
+	@echo "Restarting deployment to ensure latest image is used..."
+	oc rollout restart deployment/sandmate-api
 
 .PHONY: deploy-frontend
 deploy-frontend: push-frontend-podman
 	@echo "Deploying frontend to OpenShift cluster..."
 	@echo "Make sure you are logged into your OpenShift cluster"
 	cat deploy/frontend-deploy.yaml | FRONTEND_IMAGE=${FRONTEND_IMAGE} envsubst | oc apply -f -
+	@echo "Restarting deployment to ensure latest image is used..."
+	oc rollout restart deployment/sandmate-frontend
 
 .PHONY: deploy-ocmcp
 deploy-ocmcp: push-ocmcp-podman
 	@echo "Deploying ocmcp to OpenShift cluster..."
 	@echo "Make sure you are logged into your OpenShift cluster"
 	cat deploy/ocmcp-deploy.yaml | OCMCP_IMAGE=${OCMCP_IMAGE} envsubst | oc apply -f -
+	@echo "Restarting deployment to ensure latest image is used..."
+	oc rollout restart deployment/sandmate-ocmcp
 
 .PHONY: deploy
 deploy: deploy-backend deploy-frontend deploy-ocmcp
