@@ -123,7 +123,7 @@ function App() {
                         case MessageTypes.TOOL_CALL:
                             setMessages(prev => [...prev, {
                                 type: 'tool-call',
-                                content: `🔧 **Tool Call:**\n\`\`\`bash\n${data.content}\n\`\`\``,
+                                content: `🔧 **Tool Call:**\n\n\`\`\`bash\n${data.content}\n\`\`\``,
                                 timestamp: new Date().toLocaleTimeString()
                             }]);
                             break;
@@ -131,7 +131,7 @@ function App() {
                         case MessageTypes.TOOL_CALL_RESULT:
                             setMessages(prev => [...prev, {
                                 type: 'tool-result',
-                                content: `📄 **Tool Result:**\n\`\`\`\n${data.content}\n\`\`\``,
+                                content: `📄 **Tool Result:**\n\n\`\`\`\n${data.content}\n\`\`\``,
                                 timestamp: new Date().toLocaleTimeString()
                             }]);
                             break;
