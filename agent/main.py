@@ -5,7 +5,7 @@ import sys
 from typing import Dict, List, Optional
 
 from client import call_tool, get_tools
-from dotenv import load_dotenv
+from env_loader import load_environment_variables
 from fastapi import FastAPI, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
 from model_providers import (
@@ -18,7 +18,8 @@ from model_providers import (
 from pydantic import BaseModel
 from starlette.websockets import WebSocketDisconnect
 
-load_dotenv()
+# Load environment variables based on runtime environment (local .env vs Kubernetes secrets)
+load_environment_variables()
 
 
 # Get model configuration from environment variables

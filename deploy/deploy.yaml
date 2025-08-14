@@ -20,11 +20,24 @@ spec:
         ports:
         - containerPort: 8000
         env:
-        - name: GOOGLE_API_KEY
+        # Model Configuration
+        - name: MODEL_NAME
           valueFrom:
             secretKeyRef:
               name: sandmate-secrets
-              key: google-api-key
+              key: model-name
+        - name: MODEL_PROVIDER
+          valueFrom:
+            secretKeyRef:
+              name: sandmate-secrets
+              key: model-provider
+        # Optional: Generic API key that can be mapped to provider-specific key
+        - name: API_KEY
+          valueFrom:
+            secretKeyRef:
+              name: sandmate-secrets
+              key: api-key
+              optional: true
         livenessProbe:
           httpGet:
             path: /health
