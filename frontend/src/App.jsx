@@ -155,7 +155,7 @@ function App() {
                             setCurrentReactStep('acting');
                             setMessages(prev => [...prev, {
                                 type: 'action',
-                                content: `⚡ **Action:** ${data.content}`,
+                                content: `⚡ **Action:**\n\n\`\`\`bash\n${data.content}\n\`\`\``,
                                 timestamp: new Date().toLocaleTimeString()
                             }]);
                             break;

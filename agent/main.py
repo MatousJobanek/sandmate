@@ -1,3 +1,4 @@
+import ast
 import json
 from typing import Dict, List, Optional
 
@@ -423,6 +424,7 @@ async def process_response(websocket: WebSocket, prompt: List[Dict[str, str]]) -
 
 
 async def send_message_to_user(websocket: WebSocket, message: str, message_type: str):
+    print("sending message to user", message_type, message)
     await websocket.send_text(
         json.dumps(
             {
@@ -438,29 +440,20 @@ async def process_message_with_tools(websocket: WebSocket):
     available_tools = await get_tools()
     system_prompt = (
         f"""You are a ReAct (Reasoning + Acting) agent helping OpenShift developers manage their namespace. 
-User has edit permissions limited to one namespace, user cannot do any cluster-wide modifications, 
-user cannot create a new project.
+You have edit permissions limited to one user's namespace, you cannot do any cluster-wide modifications, 
+you cannot create a new project.
 
 You must follow the ReAct pattern: Think step by step, then act, then observe the results, and continue until the goal is achieved.
 
-Available tools:
+AVAILABLE TOOLS:
 {available_tools}
 
-REACT PATTERN - You must follow this exact format:
-
-Thought: [Your reasoning about what to do next, analyzing the current situation and planning the next step]
-
+CORRECT FORMAT:
+Thought: [Analyzing the request, and the current situation in case of another iteration, and planning the next step]
 Action: [If an action is needed, specify which tool to use]
-
 ActionInput: [The parameters for the tool if Action is specified]
-
 Observation: [This will be filled automatically with the tool result]
-
-Continue this cycle until you have achieved the user's goal. When you're done, end with:
-
-Thought: [Final reasoning about why the goal is complete]
-
-Final Answer: [Your final response to the user summarizing what was accomplished]
+Final Answer: [Your final response to the user summarizing what was accomplished, use the markdown formatting, URL should be formatted as links]
 
 CRITICAL FORMATTING RULES:
 1. ALWAYS start with "Thought:" to begin reasoning
@@ -469,7 +462,8 @@ CRITICAL FORMATTING RULES:
 4. Wait for "Observation:" to be provided before continuing
 5. Use "Final Answer:" only when the task is completely done
 6. Each section must be on its own line
-7. Do not include any other formatting like code blocks or YAML
+7. Do not include any other formatting like code blocks or YAML, For Action Input, provide ONLY the parameter values (no YAML, no code blocks, no triple backticks)
+8. ALWAYS include colons after section headers: "Thought:", "Action:", "ActionInput:", "Observation:", "Final Answer:"
 
 """,
     )
@@ -504,7 +498,26 @@ CRITICAL FORMATTING RULES:
             if react_response.action and react_response.action_input:
                 try:
                     # Send action info to user
-                    action_display = f"{react_response.action}: {react_response.action_input}"
+                    action_display = react_response.action_input
+                    if action_display.strip().startswith("{") and action_display.strip().endswith("}"):
+                        try:
+                            # Try to parse as JSON first
+                            parsed = json.loads(action_display)
+                            if isinstance(parsed, dict) and 'command' in parsed:
+                                action_display = parsed['command']
+                        except json.JSONDecodeError:
+                            try:
+                                # Fallback to ast.literal_eval for Python dict format
+                                parsed = ast.literal_eval(action_display)
+                                if isinstance(parsed, dict) and 'command' in parsed:
+                                    action_display = parsed['command']
+                            except (ValueError, SyntaxError):
+                                # If parsing fails, treat as regular string
+                                pass
+
+                    # Handle the old "command: <cmd>" format
+                    if action_display.startswith("command:"):
+                        action_display = action_display[len("command:") :]
                     await send_message_to_user(websocket, action_display, WSMessageType.ACTION)
                     
                     # Execute the tool
