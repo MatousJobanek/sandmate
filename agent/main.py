@@ -120,6 +120,8 @@ def parse_react_response(response: str) -> ReActResponse:
     current_section = None
     current_content = []
 
+    any_found = False
+
     for line in lines:
         line_stripped = line.strip()
 
@@ -129,6 +131,7 @@ def parse_react_response(response: str) -> ReActResponse:
             current_section = "thought"
             current_content = []
             remaining = line_stripped[len("Thought:") :].strip()
+            any_found = True
             if remaining:
                 current_content.append(remaining)
 
@@ -138,6 +141,7 @@ def parse_react_response(response: str) -> ReActResponse:
             current_section = "action"
             current_content = []
             remaining = line_stripped[len("Action:") :].strip()
+            any_found = True
             if remaining:
                 current_content.append(remaining)
 
@@ -147,6 +151,7 @@ def parse_react_response(response: str) -> ReActResponse:
             current_section = "action_input"
             current_content = []
             remaining = line_stripped[len("ActionInput:") :].strip()
+            any_found = True
             if remaining:
                 current_content.append(remaining)
 
@@ -156,6 +161,7 @@ def parse_react_response(response: str) -> ReActResponse:
             current_section = "observation"
             current_content = []
             remaining = line_stripped[len("Observation:") :].strip()
+            any_found = True
             if remaining:
                 current_content.append(remaining)
 
@@ -165,6 +171,7 @@ def parse_react_response(response: str) -> ReActResponse:
             current_section = "final_answer"
             current_content = []
             remaining = line_stripped[len("Final Answer:") :].strip()
+            any_found = True
             if remaining:
                 current_content.append(remaining)
             react_response.is_complete = True
@@ -176,6 +183,10 @@ def parse_react_response(response: str) -> ReActResponse:
     # Process the final section
     if current_section and current_content:
         _process_react_section(current_section, current_content, react_response)
+
+    if not any_found:
+        _process_react_section("final_answer", lines, react_response)
+        react_response.is_complete = True
 
     return react_response
 
@@ -411,7 +422,7 @@ For Action Input, provide ONLY the parameter values (no YAML, no code blocks, no
     )
 
     conversation = get_conversation_history()
-    max_iterations = 10  # Prevent infinite loops
+    max_iterations = 3  # Prevent infinite loops
     iteration = 0
 
     while iteration < max_iterations:
