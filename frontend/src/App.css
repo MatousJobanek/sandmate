@@ -121,6 +121,27 @@
     border-left: 3px solid #9e9aae;
 }
 
+.message.thought .message-content {
+    background-color: #fff8e1;
+    color: #f57f17;
+    border: 1px solid #ffecb3;
+    border-left: 3px solid #ffc107;
+}
+
+.message.action .message-content {
+    background-color: #e8f5e8;
+    color: #2e7d32;
+    border: 1px solid #c8e6c9;
+    border-left: 3px solid #4caf50;
+}
+
+.message.observation .message-content {
+    background-color: #e3f2fd;
+    color: #1565c0;
+    border: 1px solid #bbdefb;
+    border-left: 3px solid #2196f3;
+}
+
 .message-text {
     line-height: 1.3;
     word-wrap: break-word;
@@ -133,25 +154,37 @@
     line-height: 1.3;
 }
 
-/* Reduce spacing in tool messages */
+/* Reduce spacing in tool messages and ReAct messages */
 .message.tool-call .markdown-content,
-.message.tool-result .markdown-content {
+.message.tool-result .markdown-content,
+.message.thought .markdown-content,
+.message.action .markdown-content,
+.message.observation .markdown-content {
     line-height: 1.2;
 }
 
 .message.tool-call .markdown-content p,
-.message.tool-result .markdown-content p {
+.message.tool-result .markdown-content p,
+.message.thought .markdown-content p,
+.message.action .markdown-content p,
+.message.observation .markdown-content p {
     margin: 0.1rem 0;
 }
 
 .message.tool-call .markdown-content pre,
-.message.tool-result .markdown-content pre {
+.message.tool-result .markdown-content pre,
+.message.thought .markdown-content pre,
+.message.action .markdown-content pre,
+.message.observation .markdown-content pre {
     margin: 0.1rem 0;
     padding: 0.4rem;
 }
 
 .message.tool-call .markdown-content strong,
-.message.tool-result .markdown-content strong {
+.message.tool-result .markdown-content strong,
+.message.thought .markdown-content strong,
+.message.action .markdown-content strong,
+.message.observation .markdown-content strong {
     display: inline;
     margin-bottom: 0.1rem;
 }
@@ -386,6 +419,100 @@
     40% {
         transform: scale(1);
         opacity: 1;
+    }
+}
+
+/* ReAct Progress Indicators */
+.react-progress {
+    display: flex;
+    flex-direction: column;
+    gap: 0.5rem;
+}
+
+.react-step-indicator {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
+.react-step {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    font-weight: 500;
+    padding: 0.5rem;
+    border-radius: 0.5rem;
+    background-color: rgba(102, 126, 234, 0.1);
+    border: 1px solid rgba(102, 126, 234, 0.2);
+}
+
+.react-step.thinking {
+    background-color: rgba(255, 193, 7, 0.1);
+    border-color: rgba(255, 193, 7, 0.3);
+    color: #f57f17;
+}
+
+.react-step.acting {
+    background-color: rgba(76, 175, 80, 0.1);
+    border-color: rgba(76, 175, 80, 0.3);
+    color: #2e7d32;
+}
+
+.react-step.observing {
+    background-color: rgba(33, 150, 243, 0.1);
+    border-color: rgba(33, 150, 243, 0.3);
+    color: #1565c0;
+}
+
+.action-indicator {
+    display: flex;
+    align-items: center;
+}
+
+.action-indicator span {
+    height: 0.75rem;
+    width: 0.75rem;
+    background-color: #4caf50;
+    border-radius: 50%;
+    display: inline-block;
+    animation: pulse 1s infinite ease-in-out;
+}
+
+.observation-indicator {
+    display: flex;
+    align-items: center;
+}
+
+.observation-indicator span {
+    height: 0.75rem;
+    width: 0.75rem;
+    background-color: #2196f3;
+    border-radius: 50%;
+    display: inline-block;
+    animation: spin 1s linear infinite;
+}
+
+@keyframes pulse {
+
+    0%,
+    100% {
+        transform: scale(1);
+        opacity: 1;
+    }
+
+    50% {
+        transform: scale(1.2);
+        opacity: 0.7;
+    }
+}
+
+@keyframes spin {
+    0% {
+        transform: rotate(0deg);
+    }
+
+    100% {
+        transform: rotate(360deg);
     }
 }
 

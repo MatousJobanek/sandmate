@@ -35,7 +35,11 @@ const MessageTypes = {
     END: 'end',
     TOOL_CALL: 'tool_call',
     TOOL_CALL_RESULT: 'tool_call_result',
-    SESSION_INFO: 'session_info'
+    SESSION_INFO: 'session_info',
+    THOUGHT: 'thought',
+    ACTION: 'action',
+    OBSERVATION: 'observation',
+    CHUNK: 'chunk'
 };
 
 // Component to render markdown content
@@ -56,6 +60,7 @@ function App() {
     const [isLoading, setIsLoading] = useState(false);
     // Removed sessionId state since we now use a single conversation
     const [isConnected, setIsConnected] = useState(false);
+    const [currentReactStep, setCurrentReactStep] = useState(null); // 'thinking', 'acting', 'observing', null
 
     const messagesEndRef = useRef(null);
     const wsRef = useRef(null);
@@ -110,6 +115,7 @@ function App() {
 
                         case MessageTypes.START:
                             setIsLoading(true);
+                            setCurrentReactStep('thinking');
                             break;
 
                         case MessageTypes.CHAT:
@@ -136,12 +142,41 @@ function App() {
                             }]);
                             break;
 
+                        case MessageTypes.THOUGHT:
+                            setCurrentReactStep('thinking');
+                            setMessages(prev => [...prev, {
+                                type: 'thought',
+                                content: `🤔 **Thinking:** ${data.content}`,
+                                timestamp: new Date().toLocaleTimeString()
+                            }]);
+                            break;
+
+                        case MessageTypes.ACTION:
+                            setCurrentReactStep('acting');
+                            setMessages(prev => [...prev, {
+                                type: 'action',
+                                content: `⚡ **Action:** ${data.content}`,
+                                timestamp: new Date().toLocaleTimeString()
+                            }]);
+                            break;
+
+                        case MessageTypes.OBSERVATION:
+                            setCurrentReactStep('observing');
+                            setMessages(prev => [...prev, {
+                                type: 'observation',
+                                content: `👀 **Observation:**\n\n\`\`\`\n${data.content}\n\`\`\``,
+                                timestamp: new Date().toLocaleTimeString()
+                            }]);
+                            break;
+
                         case MessageTypes.END:
                             setIsLoading(false);
+                            setCurrentReactStep(null);
                             break;
 
                         case MessageTypes.ERROR:
                             setIsLoading(false);
+                            setCurrentReactStep(null);
                             setMessages(prev => [...prev, {
                                 type: 'system',
                                 content: `Error: ${data.error}`,
@@ -251,7 +286,7 @@ function App() {
     return (
         <div className="app">
             <header className="app-header">
-                <h1>🤖 Developer Sandbox Assistant</h1>
+                <h1>🤖 ReAct Developer Assistant</h1>
                 <div className="header-actions">
                     <div className={`connection-status ${isConnected ? 'connected' : 'disconnected'}`}>
                         {isConnected ? '🟢 Connected' : '🔴 Disconnected'}
@@ -272,7 +307,8 @@ function App() {
                         <div key={index} className={`message ${message.type}`}>
                             <div className="message-content">
                                 <div className="message-text">
-                                    {(message.type === 'assistant' || message.type === 'tool-call' || message.type === 'tool-result') ? (
+                                    {(message.type === 'assistant' || message.type === 'tool-call' || message.type === 'tool-result' ||
+                                        message.type === 'thought' || message.type === 'action' || message.type === 'observation') ? (
                                         <MarkdownContent content={message.content} />
                                     ) : (
                                         message.content
@@ -286,10 +322,45 @@ function App() {
                         <div className="message assistant">
                             <div className="message-content">
                                 <div className="message-text">
-                                    <div className="typing-indicator">
-                                        <span></span>
-                                        <span></span>
-                                        <span></span>
+                                    <div className="react-progress">
+                                        <div className="react-step-indicator">
+                                            {currentReactStep === 'thinking' && (
+                                                <div className="react-step thinking">
+                                                    🤔 Thinking...
+                                                    <div className="typing-indicator">
+                                                        <span></span>
+                                                        <span></span>
+                                                        <span></span>
+                                                    </div>
+                                                </div>
+                                            )}
+                                            {currentReactStep === 'acting' && (
+                                                <div className="react-step acting">
+                                                    ⚡ Acting...
+                                                    <div className="action-indicator">
+                                                        <span></span>
+                                                    </div>
+                                                </div>
+                                            )}
+                                            {currentReactStep === 'observing' && (
+                                                <div className="react-step observing">
+                                                    👀 Observing...
+                                                    <div className="observation-indicator">
+                                                        <span></span>
+                                                    </div>
+                                                </div>
+                                            )}
+                                            {!currentReactStep && (
+                                                <div className="react-step">
+                                                    Processing...
+                                                    <div className="typing-indicator">
+                                                        <span></span>
+                                                        <span></span>
+                                                        <span></span>
+                                                    </div>
+                                                </div>
+                                            )}
+                                        </div>
                                     </div>
                                 </div>
                             </div>

@@ -42,6 +42,23 @@ class ConversationHistory:
 
     def add_tool_result(self, name, content: str):
         self.messages.append({"role": "assistant", "content": f"Tool '{name}' result: {content}"})
+        
+    def add_react_step(self, thought: str, action: str = "", action_input: str = "", observation: str = ""):
+        """Add a complete ReAct step to conversation history."""
+        react_content = f"Thought: {thought}"
+        if action:
+            react_content += f"\nAction: {action}"
+        if action_input:
+            react_content += f"\nActionInput: {action_input}"
+        if observation:
+            react_content += f"\nObservation: {observation}"
+        
+        self.messages.append({"role": "assistant", "content": react_content})
+        
+    def add_final_answer(self, thought: str, final_answer: str):
+        """Add final ReAct step with conclusion."""
+        react_content = f"Thought: {thought}\nFinal Answer: {final_answer}"
+        self.messages.append({"role": "assistant", "content": react_content})
 
     def get_messages(self) -> List[Dict[str, str]]:
         return self.messages
@@ -62,6 +79,16 @@ class ModelResponse:
     def __init__(self):
         self.message_to_user: str = ""
         self.tool_call: ToolCall | None = ToolCall()
+
+
+class ReActResponse:
+    def __init__(self):
+        self.thought: str = ""
+        self.action: str = ""
+        self.action_input: str = ""
+        self.observation: str = ""
+        self.final_answer: str = ""
+        self.is_complete: bool = False
 
 
 def parse_assistant_response(response: str) -> ModelResponse:
@@ -145,6 +172,90 @@ def _process_section(section_type: str, content: List[str], variables: dict):
         variables["model_response"].tool_call.parameters = content_str if content_str else None
 
 
+def parse_react_response(response: str) -> ReActResponse:
+    """Parse ReAct formatted response into structured format."""
+    react_response = ReActResponse()
+    
+    lines = response.strip().split("\n")
+    current_section = None
+    current_content = []
+    
+    for line in lines:
+        line_stripped = line.strip()
+        
+        if line_stripped.startswith("Thought:"):
+            if current_section and current_content:
+                _process_react_section(current_section, current_content, react_response)
+            current_section = "thought"
+            current_content = []
+            remaining = line_stripped[len("Thought:"):].strip()
+            if remaining:
+                current_content.append(remaining)
+                
+        elif line_stripped.startswith("Action:"):
+            if current_section and current_content:
+                _process_react_section(current_section, current_content, react_response)
+            current_section = "action"
+            current_content = []
+            remaining = line_stripped[len("Action:"):].strip()
+            if remaining:
+                current_content.append(remaining)
+                
+        elif line_stripped.startswith("ActionInput:"):
+            if current_section and current_content:
+                _process_react_section(current_section, current_content, react_response)
+            current_section = "action_input"
+            current_content = []
+            remaining = line_stripped[len("ActionInput:"):].strip()
+            if remaining:
+                current_content.append(remaining)
+                
+        elif line_stripped.startswith("Observation:"):
+            if current_section and current_content:
+                _process_react_section(current_section, current_content, react_response)
+            current_section = "observation"
+            current_content = []
+            remaining = line_stripped[len("Observation:"):].strip()
+            if remaining:
+                current_content.append(remaining)
+                
+        elif line_stripped.startswith("Final Answer:"):
+            if current_section and current_content:
+                _process_react_section(current_section, current_content, react_response)
+            current_section = "final_answer"
+            current_content = []
+            remaining = line_stripped[len("Final Answer:"):].strip()
+            if remaining:
+                current_content.append(remaining)
+            react_response.is_complete = True
+            
+        else:
+            if line_stripped or current_content:
+                current_content.append(line_stripped)
+    
+    # Process the final section
+    if current_section and current_content:
+        _process_react_section(current_section, current_content, react_response)
+    
+    return react_response
+
+
+def _process_react_section(section_type: str, content: List[str], react_response: ReActResponse):
+    """Helper function to process ReAct sections."""
+    content_str = "\n".join(content).strip()
+    
+    if section_type == "thought":
+        react_response.thought = content_str
+    elif section_type == "action":
+        react_response.action = content_str
+    elif section_type == "action_input":
+        react_response.action_input = content_str
+    elif section_type == "observation":
+        react_response.observation = content_str
+    elif section_type == "final_answer":
+        react_response.final_answer = content_str
+
+
 class ChatRequest(BaseModel):
     message: str
 
@@ -166,6 +277,10 @@ class WSMessageType:
     TOOL_CALL = "tool_call"
     TOOL_CALL_RESULT = "tool_call_result"
     SESSION_INFO = "session_info"
+    THOUGHT = "thought"
+    ACTION = "action"
+    OBSERVATION = "observation"
+    CHUNK = "chunk"
 
 
 app = FastAPI(
@@ -322,87 +437,153 @@ async def process_message_with_tools(websocket: WebSocket):
     # Get tools
     available_tools = await get_tools()
     system_prompt = (
-        f"""You are helpful assistant helping OpenShift developer managing his or her own namespace. 
+        f"""You are a ReAct (Reasoning + Acting) agent helping OpenShift developers manage their namespace. 
 User has edit permissions limited to one namespace, user cannot do any cluster-wide modifications, 
 user cannot create a new project.
 
-You can use the available tools:
+You must follow the ReAct pattern: Think step by step, then act, then observe the results, and continue until the goal is achieved.
+
+Available tools:
 {available_tools}
 
-You should always:
-1. Analyze the tool output
-2. Summarize findings for the user
-3. Suggest next steps if appropriate
-4. Answer any follow-up questions based on the tool results
+REACT PATTERN - You must follow this exact format:
 
-Focus on finishing the goal of the user and reaching to the very end.
+Thought: [Your reasoning about what to do next, analyzing the current situation and planning the next step]
+
+Action: [If an action is needed, specify which tool to use]
+
+ActionInput: [The parameters for the tool if Action is specified]
+
+Observation: [This will be filled automatically with the tool result]
+
+Continue this cycle until you have achieved the user's goal. When you're done, end with:
+
+Thought: [Final reasoning about why the goal is complete]
+
+Final Answer: [Your final response to the user summarizing what was accomplished]
 
 CRITICAL FORMATTING RULES:
-1. ALWAYS include a new line after section headers: "MessageToUser:" "ToolCall:" "ToolParameters:"
-2. For ToolCall and ToolParameters, provide ONLY the pure string (no YAML, no code blocks, no triple backticks)
-3. STOP immediately after "ToolParameters:" section
-
-MessageToUser: 
-<message to be printed to the user>
-
-ToolCall:
-<the name of the tool to be called. The section is missing if no tool call is needed>
-
-ToolParameters:  
-<parameter values only>
+1. ALWAYS start with "Thought:" to begin reasoning
+2. Use "Action:" only when you need to call a tool
+3. Use "ActionInput:" only when Action is specified
+4. Wait for "Observation:" to be provided before continuing
+5. Use "Final Answer:" only when the task is completely done
+6. Each section must be on its own line
+7. Do not include any other formatting like code blocks or YAML
 
 """,
     )
-    prompt = [{"role": "system", "content": system_prompt}]
+    
     conversation = get_conversation_history()
-    prompt.extend(conversation.get_messages())
+    max_iterations = 10  # Prevent infinite loops
+    iteration = 0
+    
+    while iteration < max_iterations:
+        iteration += 1
+        
+        # Build prompt with conversation history
+        prompt = [{"role": "system", "content": system_prompt}]
+        prompt.extend(conversation.get_messages())
 
-    print("prompt", prompt)
+        print(f"ReAct iteration {iteration}, prompt:", prompt)
 
-    response = model.invoke(prompt)
-    response_content = response.content
-
-    print("response_content", response_content)
-    conversation.add_assistant_message(response_content)
-
-    # Parse the response to extract message and potential tool call
-    model_response = parse_assistant_response(response_content)
-
-    # Send the message to user
-    if model_response.message_to_user:
-        await send_message_to_user(websocket, model_response.message_to_user, WSMessageType.CHAT)
-
-    # Handle tool call if present
-    tool_call = model_response.tool_call
-    if tool_call:
         try:
-            # Format the tool call command more clearly
-            if tool_call.parameters.startswith("command: "):
-                command = tool_call.parameters.replace("command: ", "", 1)
-                to_print = f"$ {command}"
-            else:
-                to_print = tool_call.parameters
-            await send_message_to_user(websocket, to_print, WSMessageType.TOOL_CALL)
-
-            # Call the tool
-            tool_result = await call_tool(tool_call.name, tool_call.parameters)
-
-            conversation.add_tool_result(tool_call.name, str(tool_result))
-            # Send tool result
-            await send_message_to_user(websocket, str(tool_result), WSMessageType.TOOL_CALL_RESULT)
-
-            await process_message_with_tools(websocket)
-
-        except Exception as e:
-            # Send error notification
-            await websocket.send_text(
-                json.dumps(
-                    {
-                        "type": WSMessageType.ERROR,
-                        "error": f"Error calling tool {tool_call.name}: {str(e)}",
-                    }
+            # Get response from model
+            response = model.invoke(prompt)
+            response_content = response.content
+            print(f"ReAct iteration {iteration}, response:", response_content)
+            
+            # Parse ReAct response
+            react_response = parse_react_response(response_content)
+            
+            # Send thought to user if present
+            if react_response.thought:
+                await send_message_to_user(websocket, react_response.thought, WSMessageType.THOUGHT)
+                
+            # Handle action if present
+            if react_response.action and react_response.action_input:
+                try:
+                    # Send action info to user
+                    action_display = f"{react_response.action}: {react_response.action_input}"
+                    await send_message_to_user(websocket, action_display, WSMessageType.ACTION)
+                    
+                    # Execute the tool
+                    tool_result = await call_tool(react_response.action, react_response.action_input)
+                    
+                    # Send observation to user
+                    await send_message_to_user(websocket, str(tool_result), WSMessageType.OBSERVATION)
+                    
+                    # Add the complete ReAct step to conversation history
+                    conversation.add_react_step(
+                        thought=react_response.thought,
+                        action=react_response.action,
+                        action_input=react_response.action_input,
+                        observation=str(tool_result)
+                    )
+                    
+                except Exception as e:
+                    error_msg = f"Error executing action {react_response.action}: {str(e)}"
+                    await websocket.send_text(
+                        json.dumps({
+                            "type": WSMessageType.ERROR,
+                            "error": error_msg,
+                        })
+                    )
+                    # Add error as observation to continue reasoning
+                    conversation.add_react_step(
+                        thought=react_response.thought,
+                        action=react_response.action,
+                        action_input=react_response.action_input,
+                        observation=f"Error - {error_msg}"
+                    )
+                    
+            # Check if agent provided final answer
+            elif react_response.final_answer:
+                await send_message_to_user(websocket, react_response.final_answer, WSMessageType.CHAT)
+                conversation.add_final_answer(react_response.thought, react_response.final_answer)
+                break
+                
+            # If only thought but no action, add to conversation and continue
+            elif react_response.thought and not react_response.action:
+                # Send thought if we have one
+                conversation.add_react_step(
+                    thought=react_response.thought,
+                    observation=react_response.observation if react_response.observation else ""
                 )
+                # Continue the loop to get next action
+                
+            # Handle case where agent includes observation without action (reflection)
+            elif react_response.observation and not react_response.action:
+                # This can happen when agent is reflecting on previous observations
+                if react_response.thought:
+                    await send_message_to_user(websocket, react_response.thought, WSMessageType.THOUGHT)
+                if react_response.observation:
+                    await send_message_to_user(websocket, react_response.observation, WSMessageType.OBSERVATION)
+                conversation.add_react_step(
+                    thought=react_response.thought,
+                    observation=react_response.observation
+                )
+                
+            else:
+                # Malformed response - add as is and continue
+                conversation.add_assistant_message(response_content)
+                
+        except Exception as e:
+            await websocket.send_text(
+                json.dumps({
+                    "type": WSMessageType.ERROR,
+                    "error": f"Error in ReAct processing: {str(e)}",
+                })
             )
+            break
+    
+    if iteration >= max_iterations:
+        await websocket.send_text(
+            json.dumps({
+                "type": WSMessageType.ERROR,
+                "error": "Maximum reasoning iterations reached. Task may be too complex.",
+            })
+        )
 
 
 @app.post("/chat", response_model=ChatResponse)
