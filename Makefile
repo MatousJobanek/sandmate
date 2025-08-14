@@ -10,6 +10,7 @@ IMAGE_TAG = latest
 TARGET_REGISTRY := quay.io
 QUAY_USERNAME ?= ${QUAY_NAMESPACE}
 SAGENT_IMAGE = $(TARGET_REGISTRY)/$(QUAY_USERNAME)/sandmate:$(IMAGE_TAG)
+FRONTEND_IMAGE = $(TARGET_REGISTRY)/$(QUAY_USERNAME)/sandmate-frontend:$(IMAGE_TAG)
 
 # Backend targets
 .PHONY: build-backend
@@ -69,9 +70,19 @@ push-podman: build-podman
 	@echo "Pushing container image to registry..."
 	podman push $(SAGENT_IMAGE)
 
+.PHONY: build-frontend-podman
+build-frontend-podman:
+	@echo "Building frontend container image..."
+	cd $(FRONTEND_DIR) && podman build -t $(FRONTEND_IMAGE) .
+
+.PHONY: push-frontend-podman
+push-frontend-podman: build-frontend-podman
+	@echo "Pushing frontend container image to registry..."
+	podman push $(FRONTEND_IMAGE)
+
 # Combined targets
 .PHONY: build
-build: build-backend build-frontend build-podman
+build: build-backend build-frontend build-podman build-frontend-podman
 
 # Deployment targets
 .PHONY: deploy-backend
@@ -80,6 +91,15 @@ deploy-backend: push-podman
 	@echo "Make sure you are logged into your OpenShift cluster"
 	cat deploy/deploy.yaml | SAGENT_IMAGE=${SAGENT_IMAGE} envsubst | oc apply -f -
 
+.PHONY: deploy-frontend
+deploy-frontend: push-frontend-podman
+	@echo "Deploying frontend to OpenShift cluster..."
+	@echo "Make sure you are logged into your OpenShift cluster"
+	cat deploy/frontend-deploy.yaml | FRONTEND_IMAGE=${FRONTEND_IMAGE} envsubst | oc apply -f -
+
+.PHONY: deploy
+deploy: deploy-backend deploy-frontend
+
 # Utility targets
 .PHONY: clean
 clean:
@@ -87,3 +107,4 @@ clean:
 	cd $(FRONTEND_DIR) && rm -rf dist node_modules
 	cd $(BACKEND_DIR) && rm -rf .venv __pycache__ *.pyc
 	podman rmi $(SAGENT_IMAGE) 2>/dev/null || true
+	podman rmi $(FRONTEND_IMAGE) 2>/dev/null || true

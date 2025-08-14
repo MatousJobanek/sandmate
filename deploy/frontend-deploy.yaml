@@ -1,0 +1,66 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sandmate-frontend
+  labels:
+    app: sandmate-frontend
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sandmate-frontend
+  template:
+    metadata:
+      labels:
+        app: sandmate-frontend
+    spec:
+      containers:
+      - name: sandmate-frontend
+        image: ${FRONTEND_IMAGE}
+        ports:
+        - containerPort: 80
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 80
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 80
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        resources:
+          requests:
+            memory: "64Mi"
+            cpu: "50m"
+          limits:
+            memory: "128Mi"
+            cpu: "100m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sandmate-frontend-service
+spec:
+  selector:
+    app: sandmate-frontend
+  ports:
+  - protocol: TCP
+    port: 80
+    targetPort: 80
+  type: ClusterIP
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: sandmate-frontend-route
+spec:
+  to:
+    kind: Service
+    name: sandmate-frontend-service
+    weight: 100
+  port:
+    targetPort: 80
+  wildcardPolicy: None
