@@ -1,22 +1,42 @@
 import ast
 import json
+import os
+import sys
 from typing import Dict, List, Optional
 
 from client import call_tool, get_tools
 from dotenv import load_dotenv
 from fastapi import FastAPI, WebSocket
 from fastapi.middleware.cors import CORSMiddleware
-from langchain.chat_models import init_chat_model
+from model_providers import (
+    ModelProviderError,
+    get_available_providers,
+    get_model_config_from_env,
+    initialize_model,
+    list_all_providers,
+)
 from pydantic import BaseModel
 from starlette.websockets import WebSocketDisconnect
 
 load_dotenv()
 
-model = "gemini-2.0-flash"
-model_provider = "google_genai"
+
+# Get model configuration from environment variables
+def get_model_config():
+    """Get model configuration from environment variables."""
+    return get_model_config_from_env()
+
 
 # Initialize the model
-model = init_chat_model(model, model_provider=model_provider)
+try:
+    model_name, provider_key = get_model_config()
+    model = initialize_model(model_name, provider_key)
+    print(f"Initialized model: {model_name} with provider: {provider_key}")
+except ModelProviderError as e:
+    print(f"Error initializing model: {e}")
+    print("Available providers:", get_available_providers())
+    print("All providers status:", list_all_providers())
+    sys.exit(1)
 
 # Single conversation history for the entire application
 conversation_history: Optional["ConversationHistory"] = None
@@ -526,6 +546,25 @@ For Action Input, provide ONLY the parameter values (no YAML, no code blocks, no
 @app.get("/health")
 async def health():
     return {"status": "healthy"}
+
+
+@app.get("/model-providers")
+async def get_model_providers():
+    """Get information about all model providers and their status."""
+    try:
+        providers_info = list_all_providers()
+        current_model_info = {
+            "model_name": model_name,
+            "provider_key": provider_key,
+            "provider_name": providers_info.get(provider_key, {}).get("name", "Unknown"),
+        }
+        return {
+            "current_model": current_model_info,
+            "providers": providers_info,
+            "available_providers": get_available_providers(),
+        }
+    except Exception as e:
+        return {"error": str(e)}
 
 
 if __name__ == "__main__":
