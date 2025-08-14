@@ -1,7 +1,7 @@
+import ast
+import json
 import shlex
 import subprocess
-import json
-import ast
 
 from mcp.server.fastmcp import FastMCP
 
@@ -21,28 +21,28 @@ async def oc(command: str) -> str:
     try:
         # Parse the command - handle different input formats
         actual_command = command
-        
+
         # Check if command is a string representation of a dictionary
         if command.strip().startswith("{") and command.strip().endswith("}"):
             try:
                 # Try to parse as JSON first
                 parsed = json.loads(command)
-                if isinstance(parsed, dict) and 'command' in parsed:
-                    actual_command = parsed['command']
+                if isinstance(parsed, dict) and "command" in parsed:
+                    actual_command = parsed["command"]
             except json.JSONDecodeError:
                 try:
                     # Fallback to ast.literal_eval for Python dict format
                     parsed = ast.literal_eval(command)
-                    if isinstance(parsed, dict) and 'command' in parsed:
-                        actual_command = parsed['command']
+                    if isinstance(parsed, dict) and "command" in parsed:
+                        actual_command = parsed["command"]
                 except (ValueError, SyntaxError):
                     # If parsing fails, treat as regular string
                     pass
-        
+
         # Handle the old "command: <cmd>" format
         if actual_command.startswith("command:"):
             actual_command = actual_command[len("command:") :]
-        
+
         cmd_args = shlex.split(actual_command.strip())
 
         # If the command doesn't start with 'oc', prepend it
