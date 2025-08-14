@@ -12,7 +12,6 @@ from starlette.websockets import WebSocketDisconnect
 
 load_dotenv()
 
-base_url = ("https://generativelanguage.googleapis.com/v1beta/",)
 model = "gemini-2.0-flash"
 model_provider = "google_genai"
 

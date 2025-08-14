@@ -1,5 +1,5 @@
 {
-    "name": "sagent-frontend",
+    "name": "sandmate-frontend",
     "version": "1.0.0",
     "description": "Simple React frontend for Sagent Assistant",
     "main": "index.js",

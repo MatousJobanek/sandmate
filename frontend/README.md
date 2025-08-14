@@ -32,7 +32,7 @@ A simple React frontend for the Sagent Developer Sandbox Assistant.
 
 1. Make sure the Sagent backend is running on port 8000:
    ```bash
-   # In the main sagent directory
+   # In the main sandmate directory
    python main.py
    ```
 

@@ -5,11 +5,11 @@
 BACKEND_DIR = agent
 MCP_DIR = ocmcp
 FRONTEND_DIR = frontend
-IMAGE_NAME = sagent
+IMAGE_NAME = sandmate
 IMAGE_TAG = latest
 TARGET_REGISTRY := quay.io
 QUAY_USERNAME ?= ${QUAY_NAMESPACE}
-SAGENT_IMAGE = $(TARGET_REGISTRY)/$(QUAY_USERNAME)/sagent:$(IMAGE_TAG)
+SAGENT_IMAGE = $(TARGET_REGISTRY)/$(QUAY_USERNAME)/sandmate:$(IMAGE_TAG)
 
 # Backend targets
 .PHONY: build-backend
