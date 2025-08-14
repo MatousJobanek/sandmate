@@ -11,6 +11,7 @@ TARGET_REGISTRY := quay.io
 QUAY_USERNAME ?= ${QUAY_NAMESPACE}
 SAGENT_IMAGE = $(TARGET_REGISTRY)/$(QUAY_USERNAME)/sandmate:$(IMAGE_TAG)
 FRONTEND_IMAGE = $(TARGET_REGISTRY)/$(QUAY_USERNAME)/sandmate-frontend:$(IMAGE_TAG)
+OCMCP_IMAGE = $(TARGET_REGISTRY)/$(QUAY_USERNAME)/sandmate-ocmcp:$(IMAGE_TAG)
 
 # Backend targets
 .PHONY: build-backend
@@ -80,9 +81,19 @@ push-frontend-podman: build-frontend-podman
 	@echo "Pushing frontend container image to registry..."
 	podman push $(FRONTEND_IMAGE)
 
+.PHONY: build-ocmcp-podman
+build-ocmcp-podman:
+	@echo "Building ocmcp container image..."
+	podman build -t $(OCMCP_IMAGE) -f $(MCP_DIR)/Dockerfile .
+
+.PHONY: push-ocmcp-podman
+push-ocmcp-podman: build-ocmcp-podman
+	@echo "Pushing ocmcp container image to registry..."
+	podman push $(OCMCP_IMAGE)
+
 # Combined targets
 .PHONY: build
-build: build-backend build-frontend build-podman build-frontend-podman
+build: build-backend build-frontend build-podman build-frontend-podman build-ocmcp-podman
 
 # Deployment targets
 .PHONY: deploy-backend
@@ -97,8 +108,14 @@ deploy-frontend: push-frontend-podman
 	@echo "Make sure you are logged into your OpenShift cluster"
 	cat deploy/frontend-deploy.yaml | FRONTEND_IMAGE=${FRONTEND_IMAGE} envsubst | oc apply -f -
 
+.PHONY: deploy-ocmcp
+deploy-ocmcp: push-ocmcp-podman
+	@echo "Deploying ocmcp to OpenShift cluster..."
+	@echo "Make sure you are logged into your OpenShift cluster"
+	cat deploy/ocmcp-deploy.yaml | OCMCP_IMAGE=${OCMCP_IMAGE} envsubst | oc apply -f -
+
 .PHONY: deploy
-deploy: deploy-backend deploy-frontend
+deploy: deploy-backend deploy-frontend deploy-ocmcp
 
 # Utility targets
 .PHONY: clean
@@ -108,3 +125,4 @@ clean:
 	cd $(BACKEND_DIR) && rm -rf .venv __pycache__ *.pyc
 	podman rmi $(SAGENT_IMAGE) 2>/dev/null || true
 	podman rmi $(FRONTEND_IMAGE) 2>/dev/null || true
+	podman rmi $(OCMCP_IMAGE) 2>/dev/null || true

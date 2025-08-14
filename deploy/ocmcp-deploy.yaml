@@ -1,0 +1,66 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: sandmate-ocmcp
+  labels:
+    app: sandmate-ocmcp
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: sandmate-ocmcp
+  template:
+    metadata:
+      labels:
+        app: sandmate-ocmcp
+    spec:
+      containers:
+      - name: sandmate-ocmcp
+        image: ${OCMCP_IMAGE}
+        ports:
+        - containerPort: 8001
+        livenessProbe:
+          httpGet:
+            path: /
+            port: 8001
+          initialDelaySeconds: 30
+          periodSeconds: 10
+        readinessProbe:
+          httpGet:
+            path: /
+            port: 8001
+          initialDelaySeconds: 5
+          periodSeconds: 5
+        resources:
+          requests:
+            memory: "128Mi"
+            cpu: "100m"
+          limits:
+            memory: "256Mi"
+            cpu: "200m"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: sandmate-ocmcp-service
+spec:
+  selector:
+    app: sandmate-ocmcp
+  ports:
+  - protocol: TCP
+    port: 80
+    targetPort: 8001
+  type: ClusterIP
+---
+apiVersion: route.openshift.io/v1
+kind: Route
+metadata:
+  name: sandmate-ocmcp-route
+spec:
+  to:
+    kind: Service
+    name: sandmate-ocmcp-service
+    weight: 100
+  port:
+    targetPort: 8001
+  wildcardPolicy: None
