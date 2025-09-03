@@ -400,10 +400,9 @@ AVAILABLE TOOLS:
 {available_tools}
 
 CORRECT FORMAT:
-Thought: [Analyzing the request, and the current situation in case of another iteration, and planning the next step]
+Thought: [Analyzing the request, providing observation of the previous tool call results, and the current situation in case of another iteration, and planning the next step]
 Action: [If an action is needed, specify which tool to use]
 ActionInput: [The parameters for the tool if Action is specified]
-Observation: [This will be filled automatically with the tool result]
 Final Answer: [Your final response to the user summarizing what was accomplished, use the markdown formatting, 
 URL should be formatted as links]
 
@@ -411,7 +410,7 @@ CRITICAL FORMATTING RULES:
 1. ALWAYS start with "Thought:" to begin reasoning
 2. Use "Action:" only when you need to call a tool
 3. Use "ActionInput:" only when Action is specified
-4. Wait for "Observation:" to be provided before continuing
+4. After calling a tool, observe the results and provide your analysis before continuing
 5. Use "Final Answer:" only when the task is completely done
 6. Each section must be on its own line
 7. Do not include any other formatting like code blocks or YAML, 
@@ -477,7 +476,7 @@ For Action Input, provide ONLY the parameter values (no YAML, no code blocks, no
                     tool_result = await call_tool(react_response.action, react_response.action_input)
 
                     # Send observation to user
-                    await send_message_to_user(websocket, str(tool_result), WSMessageType.OBSERVATION)
+                    await send_message_to_user(websocket, str(tool_result), WSMessageType.TOOL_CALL_RESULT)
 
                     # Add the complete ReAct step to conversation history
                     conversation.add_react_step(

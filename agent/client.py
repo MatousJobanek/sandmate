@@ -43,6 +43,12 @@ async def call_tool(tool_name: str, arguments: str) -> str | None:
             print(f"calling tool {tool_name} with arguments {arguments}")
             # Convert string arguments to proper dict structure for MCP
             try:
+                # Handle case where arguments might be a list instead of string
+                if isinstance(arguments, list):
+                    arguments = "\n".join(arguments)
+                elif not isinstance(arguments, str):
+                    arguments = str(arguments)
+                
                 if arguments.strip():
                     # Try to parse as JSON first
                     try:
@@ -53,7 +59,7 @@ async def call_tool(tool_name: str, arguments: str) -> str | None:
                 else:
                     tool_arguments = {}
             except Exception:
-                tool_arguments = {"command": arguments}
+                tool_arguments = {"command": str(arguments)}
 
             result = await client.call_tool(name=tool_name, arguments=tool_arguments)
             print("Server replied:", result)
