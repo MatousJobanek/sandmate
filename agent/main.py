@@ -232,6 +232,7 @@ class WSMessageType:
     ACTION = "action"
     OBSERVATION = "observation"
     CHUNK = "chunk"
+    FINAL_ANSWER = "final_answer"
 
 
 app = FastAPI(
@@ -506,7 +507,7 @@ For Action Input, provide ONLY the parameter values (no YAML, no code blocks, no
                     conversation.add_tool_result(react_response.action, f"Error - {error_msg}")
             # Check if agent provided final answer
             elif react_response.final_answer:
-                await send_message_to_user(websocket, react_response.final_answer, WSMessageType.CHAT)
+                await send_message_to_user(websocket, react_response.final_answer, WSMessageType.FINAL_ANSWER)
                 conversation.add_final_answer(react_response.thought, react_response.final_answer)
                 break
 

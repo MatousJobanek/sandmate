@@ -39,7 +39,8 @@ const MessageTypes = {
     THOUGHT: 'thought',
     ACTION: 'action',
     OBSERVATION: 'observation',
-    CHUNK: 'chunk'
+    CHUNK: 'chunk',
+    FINAL_ANSWER: 'final_answer'
 };
 
 // Component to render markdown content
@@ -165,6 +166,15 @@ function App() {
                             setMessages(prev => [...prev, {
                                 type: 'observation',
                                 content: `👀 **Observation:**\n\n\`\`\`\n${data.content}\n\`\`\``,
+                                timestamp: new Date().toLocaleTimeString()
+                            }]);
+                            break;
+
+                        case MessageTypes.FINAL_ANSWER:
+                            setCurrentReactStep(null);
+                            setMessages(prev => [...prev, {
+                                type: 'final-answer',
+                                content: `✅ **Final Answer:**\n\n${data.content}`,
                                 timestamp: new Date().toLocaleTimeString()
                             }]);
                             break;
@@ -308,7 +318,8 @@ function App() {
                             <div className="message-content">
                                 <div className="message-text">
                                     {(message.type === 'assistant' || message.type === 'tool-call' || message.type === 'tool-result' ||
-                                        message.type === 'thought' || message.type === 'action' || message.type === 'observation') ? (
+                                        message.type === 'thought' || message.type === 'action' || message.type === 'observation' ||
+                                        message.type === 'final-answer') ? (
                                         <MarkdownContent content={message.content} />
                                     ) : (
                                         message.content
