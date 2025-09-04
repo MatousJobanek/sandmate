@@ -66,13 +66,16 @@ class ConversationHistory:
 
     def add_react_step(self, thought: str, action: str = "", action_input: str = "", observation: str = ""):
         """Add a complete ReAct step to conversation history."""
-        react_content = f"Thought: {thought}"
+        react_content = ""
+        if observation:
+            react_content += f"\nObservation: {observation}"
+        if thought:
+            react_content += f"\nThought: {thought}"
         if action:
             react_content += f"\nAction: {action}"
         if action_input:
             react_content += f"\nActionInput: {action_input}"
-        if observation:
-            react_content += f"\nObservation: {observation}"
+
 
         self.messages.append({"role": "assistant", "content": react_content})
 
@@ -442,6 +445,13 @@ For Action Input, provide ONLY the parameter values (no YAML, no code blocks, no
             # Parse ReAct response
             react_response = parse_react_response(response_content)
 
+            conversation.add_react_step(
+                observation=react_response.observation,
+                thought=react_response.thought,
+                action=react_response.action,
+                action_input=react_response.action_input,
+            )
+
             if react_response.observation:
                 await send_message_to_user(websocket, react_response.observation, WSMessageType.OBSERVATION)
 
@@ -481,11 +491,6 @@ For Action Input, provide ONLY the parameter values (no YAML, no code blocks, no
                     await send_message_to_user(websocket, str(tool_result), WSMessageType.TOOL_CALL_RESULT)
 
                     # Add the complete ReAct step to conversation history
-                    conversation.add_react_step(
-                        thought=react_response.thought,
-                        action=react_response.action,
-                        action_input=react_response.action_input,
-                    )
                     conversation.add_tool_result(react_response.action, str(tool_result))
 
                 except Exception as e:
@@ -498,12 +503,6 @@ For Action Input, provide ONLY the parameter values (no YAML, no code blocks, no
                             }
                         )
                     )
-                    # Add error as observation to continue reasoning
-                    conversation.add_react_step(
-                        thought=react_response.thought,
-                        action=react_response.action,
-                        action_input=react_response.action_input,
-                    )
                     conversation.add_tool_result(react_response.action, f"Error - {error_msg}")
             # Check if agent provided final answer
             elif react_response.final_answer:
@@ -511,23 +510,14 @@ For Action Input, provide ONLY the parameter values (no YAML, no code blocks, no
                 conversation.add_final_answer(react_response.thought, react_response.final_answer)
                 break
 
-            # If only thought but no action, add to conversation and continue
-            elif react_response.thought and not react_response.action:
-                # Send thought if we have one
-                conversation.add_react_step(
-                    thought=react_response.thought,
-                    observation=react_response.observation if react_response.observation else "",
-                )
-                # Continue the loop to get next action
-
-            # Handle case where agent includes observation without action (reflection)
-            elif react_response.observation and not react_response.action:
-                # This can happen when agent is reflecting on previous observations
-                if react_response.thought:
-                    await send_message_to_user(websocket, react_response.thought, WSMessageType.THOUGHT)
-                if react_response.observation:
-                    await send_message_to_user(websocket, react_response.observation, WSMessageType.OBSERVATION)
-                conversation.add_react_step(thought=react_response.thought, observation=react_response.observation)
+            # # Handle case where agent includes observation without action (reflection)
+            # elif react_response.observation and not react_response.action:
+            #     # This can happen when agent is reflecting on previous observations
+            #     if react_response.thought:
+            #         await send_message_to_user(websocket, react_response.thought, WSMessageType.THOUGHT)
+            #     if react_response.observation:
+            #         await send_message_to_user(websocket, react_response.observation, WSMessageType.OBSERVATION)
+            #     conversation.add_react_step(thought=react_response.thought, observation=react_response.observation)
 
             else:
                 # Malformed response - add as is and continue
