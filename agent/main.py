@@ -393,24 +393,23 @@ async def process_message_with_tools(websocket: WebSocket):
 You have edit permissions limited to one user's namespace, you cannot do any cluster-wide modifications, 
 you cannot create a new project.
 
-You must follow the ReAct pattern: Think step by step, then act, then observe the results, 
-and continue until the goal is achieved.
+You must follow the ReAct pattern: Think step by step, then act, after gettin the action outpute observe the results, and then think again and act again if needed, and continue until the goal is achieved.
 
 AVAILABLE TOOLS:
 {available_tools}
 
 CORRECT FORMAT:
+Observation: [Your observation of the previous tool call results for the given user message]
 Thought: [Analyzing the request, providing observation of the previous tool call results, and the current situation in case of another iteration, and planning the next step]
 Action: [If an action is needed, specify which tool to use]
 ActionInput: [The parameters for the tool if Action is specified]
-Final Answer: [Your final response to the user summarizing what was accomplished, use the markdown formatting, 
-URL should be formatted as links]
+Final Answer: [Your final response to the user summarizing what was accomplished, use the markdown formatting, URL should be formatted as links]
 
 CRITICAL FORMATTING RULES:
 1. ALWAYS start with "Thought:" to begin reasoning
 2. Use "Action:" only when you need to call a tool
 3. Use "ActionInput:" only when Action is specified
-4. After calling a tool, observe the results and provide your analysis before continuing
+4. Alawys observe the results of the tool call from the previous iteration of the Ract flow for the given user message. Never observe the tool call results that happened before the last user message.
 5. Use "Final Answer:" only when the task is completely done
 6. Each section must be on its own line
 7. Do not include any other formatting like code blocks or YAML, 
@@ -421,7 +420,7 @@ For Action Input, provide ONLY the parameter values (no YAML, no code blocks, no
     )
 
     conversation = get_conversation_history()
-    max_iterations = 3  # Prevent infinite loops
+    max_iterations = 10  # Prevent infinite loops
     iteration = 0
 
     while iteration < max_iterations:
@@ -442,7 +441,9 @@ For Action Input, provide ONLY the parameter values (no YAML, no code blocks, no
             # Parse ReAct response
             react_response = parse_react_response(response_content)
 
-            # Send thought to user if present
+            if react_response.observation:
+                await send_message_to_user(websocket, react_response.observation, WSMessageType.OBSERVATION)
+
             if react_response.thought:
                 await send_message_to_user(websocket, react_response.thought, WSMessageType.THOUGHT)
 
@@ -475,7 +476,7 @@ For Action Input, provide ONLY the parameter values (no YAML, no code blocks, no
                     # Execute the tool
                     tool_result = await call_tool(react_response.action, react_response.action_input)
 
-                    # Send observation to user
+                    # Send tool call to user
                     await send_message_to_user(websocket, str(tool_result), WSMessageType.TOOL_CALL_RESULT)
 
                     # Add the complete ReAct step to conversation history
@@ -483,8 +484,8 @@ For Action Input, provide ONLY the parameter values (no YAML, no code blocks, no
                         thought=react_response.thought,
                         action=react_response.action,
                         action_input=react_response.action_input,
-                        observation=str(tool_result),
                     )
+                    conversation.add_tool_result(react_response.action, str(tool_result))
 
                 except Exception as e:
                     error_msg = f"Error executing action {react_response.action}: {str(e)}"
@@ -501,9 +502,8 @@ For Action Input, provide ONLY the parameter values (no YAML, no code blocks, no
                         thought=react_response.thought,
                         action=react_response.action,
                         action_input=react_response.action_input,
-                        observation=f"Error - {error_msg}",
                     )
-
+                    conversation.add_tool_result(react_response.action, f"Error - {error_msg}")
             # Check if agent provided final answer
             elif react_response.final_answer:
                 await send_message_to_user(websocket, react_response.final_answer, WSMessageType.CHAT)
