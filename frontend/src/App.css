@@ -73,7 +73,8 @@
     align-self: flex-end;
 }
 
-.message.assistant {
+.message.assistant,
+.message.assistant-observation {
     align-self: flex-start;
 }
 
@@ -94,7 +95,8 @@
     border-bottom-right-radius: 0.25rem;
 }
 
-.message.assistant .message-content {
+.message.assistant .message-content,
+.message.assistant-observation .message-content {
     background-color: #f1f3f4;
     color: #333;
     border-bottom-left-radius: 0.25rem;
@@ -526,6 +528,19 @@
     100% {
         transform: rotate(360deg);
     }
+}
+
+/* Observation label styling */
+.observation-label {
+    font-size: 0.8em;
+    font-weight: 600;
+    color: #1565c0;
+    margin-bottom: 0.4rem;
+    padding: 0.2rem 0.4rem;
+    background-color: rgba(33, 150, 243, 0.1);
+    border-radius: 0.3rem;
+    display: inline-block;
+    border: 1px solid rgba(33, 150, 243, 0.2);
 }
 
 /* Scrollbar styling */

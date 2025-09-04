@@ -164,9 +164,10 @@ function App() {
                         case MessageTypes.OBSERVATION:
                             setCurrentReactStep('observing');
                             setMessages(prev => [...prev, {
-                                type: 'observation',
-                                content: `👀 **Observation:**\n\n\`\`\`\n${data.content}\n\`\`\``,
-                                timestamp: new Date().toLocaleTimeString()
+                                type: 'assistant-observation',
+                                content: data.content,
+                                timestamp: new Date().toLocaleTimeString(),
+                                isObservation: true
                             }]);
                             break;
 
@@ -317,7 +318,10 @@ function App() {
                         <div key={index} className={`message ${message.type}`}>
                             <div className="message-content">
                                 <div className="message-text">
-                                    {(message.type === 'assistant' || message.type === 'tool-call' || message.type === 'tool-result' ||
+                                    {message.isObservation && (
+                                        <div className="observation-label">🔍 Observation</div>
+                                    )}
+                                    {(message.type === 'assistant' || message.type === 'assistant-observation' || message.type === 'tool-call' || message.type === 'tool-result' ||
                                         message.type === 'thought' || message.type === 'action' || message.type === 'observation' ||
                                         message.type === 'final-answer') ? (
                                         <MarkdownContent content={message.content} />
